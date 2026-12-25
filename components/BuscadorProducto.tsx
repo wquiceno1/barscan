@@ -34,6 +34,8 @@ type Props = {
    * muestra y del que recibe `onSelect`. Debe ser una referencia estable.
    */
   retenido?: Retenido;
+  /** Unidades de compras sin finalizar, para explicar por qué no hay stock. */
+  porIngresar?: Retenido;
 };
 
 const SIN_RETENIDO: Retenido = {};
@@ -46,6 +48,7 @@ export default function BuscadorProducto({
   modoVenta = false,
   cantidades = {},
   retenido = SIN_RETENIDO,
+  porIngresar = SIN_RETENIDO,
 }: Props) {
   const db = useSQLiteContext();
   const [busqueda, setBusqueda] = useState('');
@@ -225,7 +228,7 @@ export default function BuscadorProducto({
                 <EmptyState
                   icon="cube-outline"
                   title="Sin stock"
-                  subtitle={resumenAgotados(agotados, retenido)}
+                  subtitle={resumenAgotados(agotados, retenido, porIngresar)}
                 />
               ) : (
                 <EmptyState
@@ -268,12 +271,21 @@ export default function BuscadorProducto({
 }
 
 /** "Arepa X, Arepa Y (2 en espera) y 3 más". */
-function resumenAgotados(productos: Producto[], retenido: Retenido): string {
+function resumenAgotados(
+  productos: Producto[],
+  retenido: Retenido,
+  porIngresar: Retenido
+): string {
   const nombres = productos
     .slice(0, 3)
     .map((p) => {
       const n = retenido[p.barcode] ?? 0;
-      return n > 0 ? `${p.nombre} (${n} en espera)` : p.nombre;
+      const llegan = porIngresar[p.barcode] ?? 0;
+      const notas = [
+        n > 0 ? `${n} en espera` : null,
+        llegan > 0 ? `${llegan} en una compra sin finalizar` : null,
+      ].filter(Boolean);
+      return notas.length > 0 ? `${p.nombre} (${notas.join(', ')})` : p.nombre;
     })
     .join(', ');
   const resto = productos.length - 3;

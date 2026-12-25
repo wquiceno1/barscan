@@ -140,7 +140,7 @@ eliminaciones      (lápidas de filas anuladas; el push las convierte en deletes
 configuracion      (clave/valor: margen general, salario %, muestra de conteo, efectivo del período…)
 ```
 
-Esquema **aditivo** por migraciones (`PRAGMA user_version`, hoy en **v8**): nunca se renombra ni borra una columna, para no romper el espejo de respaldo.
+Esquema **aditivo** por migraciones (`PRAGMA user_version`, hoy en **v9**): nunca se renombra ni borra una columna, para no romper el espejo de respaldo.
 
 ---
 

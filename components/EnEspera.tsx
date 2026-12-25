@@ -4,24 +4,28 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import {
-  descartarVentaEnEspera,
-  listarVentasEnEspera,
-  type VentaEnEspera,
+  descartarEnEspera,
+  listarEnEspera,
+  type OperacionEnEspera,
 } from '../db/enEspera';
 import { formatCOP } from '../db/util';
 import { fechaLarga, hoyStr, sumarDias } from '../lib/fecha';
 import { colors, font, radius, shadow, spacing } from '../theme/tokens';
 
-/** Nombre del cliente o, si no se cargó, los productos: "Helado, Arepa y 3 más". */
-function titulo(v: VentaEnEspera): string {
+/** Cliente o proveedor o, si no se cargó, los productos: "Helado, Arepa y 3 más". */
+function nombre(v: OperacionEnEspera): string {
   if (v.cliente) return v.cliente;
   const resto = v.nombres.length - 2;
   const primeros = v.nombres.slice(0, 2).join(', ');
   return resto > 0 ? `${primeros} y ${resto} más` : primeros;
 }
 
-/** Aviso para las que quedaron de otro día: siguen reteniendo stock. */
-function avisoVieja(v: VentaEnEspera): string | null {
+function titulo(v: OperacionEnEspera): string {
+  return v.tipo === 'compra' ? `Compra · ${nombre(v)}` : nombre(v);
+}
+
+/** Aviso para las que quedaron olvidadas de otro día. */
+function avisoVieja(v: OperacionEnEspera): string | null {
   const dia = v.updated_at.slice(0, 10);
   if (dia === hoyStr()) return null;
   return dia === sumarDias(hoyStr(), -1)
@@ -29,13 +33,13 @@ function avisoVieja(v: VentaEnEspera): string | null {
     : `Del ${fechaLarga(dia)}, ¿la cerrás?`;
 }
 
-/** Resumen de una venta en espera. Sin `onDescartar` no muestra el tacho. */
+/** Resumen de una venta o compra en espera. Sin `onDescartar` no muestra el tacho. */
 export function TarjetaEnEspera({
   venta: v,
   onPress,
   onDescartar,
 }: {
-  venta: VentaEnEspera;
+  venta: OperacionEnEspera;
   onPress: () => void;
   onDescartar?: () => void;
 }) {
@@ -44,14 +48,18 @@ export function TarjetaEnEspera({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`Retomar venta: ${titulo(v)}`}
+      accessibilityLabel={`Retomar: ${titulo(v)}`}
       style={({ pressed }) => [
         styles.tarjeta,
         vieja != null && styles.tarjetaVieja,
         pressed && styles.pressed,
       ]}
     >
-      <Ionicons name="time-outline" size={24} color={colors.venta} />
+      <Ionicons
+        name={v.tipo === 'compra' ? 'cube-outline' : 'time-outline'}
+        size={24}
+        color={v.tipo === 'compra' ? colors.compra : colors.venta}
+      />
       <View style={styles.info}>
         <Text style={styles.titulo} numberOfLines={1}>
           {titulo(v)}
@@ -67,7 +75,7 @@ export function TarjetaEnEspera({
           onPress={onDescartar}
           hitSlop={10}
           accessibilityRole="button"
-          accessibilityLabel={`Descartar venta: ${titulo(v)}`}
+          accessibilityLabel={`Descartar: ${titulo(v)}`}
         >
           <Ionicons name="trash-outline" size={20} color={colors.textMuted} />
         </Pressable>
@@ -76,29 +84,33 @@ export function TarjetaEnEspera({
   );
 }
 
-/** Ventas en espera para retomar o descartar. No muestra nada si no hay. */
-export default function VentasEnEspera() {
+/** Ventas y compras en espera para retomar o descartar. No muestra nada si no hay. */
+export default function EnEspera() {
   const db = useSQLiteContext();
   const router = useRouter();
-  const [ventas, setVentas] = useState<VentaEnEspera[]>([]);
+  const [ventas, setVentas] = useState<OperacionEnEspera[]>([]);
 
   const cargar = useCallback(() => {
-    listarVentasEnEspera(db).then(setVentas);
+    listarEnEspera(db).then(setVentas);
   }, [db]);
 
   useFocusEffect(cargar);
 
-  const descartar = (v: VentaEnEspera) => {
+  const descartar = (v: OperacionEnEspera) => {
     Alert.alert(
-      'Descartar venta en espera',
-      `${titulo(v)}\n${v.unidades} unidades · ${formatCOP(v.total)}\n\nNo se registra ninguna venta y los productos quedan disponibles.`,
+      `Descartar ${v.tipo} en espera`,
+      `${titulo(v)}\n${v.unidades} unidades · ${formatCOP(v.total)}\n\n${
+        v.tipo === 'venta'
+          ? 'No se registra ninguna venta y los productos quedan disponibles.'
+          : 'Se pierde lo cargado de la factura y no entra nada al stock.'
+      }`,
       [
         { text: 'Cancelar', style: 'cancel' },
         {
           text: 'Descartar',
           style: 'destructive',
           onPress: async () => {
-            await descartarVentaEnEspera(db, v.id);
+            await descartarEnEspera(db, v.id);
             cargar();
           },
         },
@@ -118,7 +130,7 @@ export default function VentasEnEspera() {
           onPress={() =>
             router.push({
               pathname: '/transaccion/[tipo]',
-              params: { tipo: 'venta', espera: v.id },
+              params: { tipo: v.tipo, espera: v.id },
             })
           }
           onDescartar={() => descartar(v)}

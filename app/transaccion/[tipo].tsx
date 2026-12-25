@@ -20,13 +20,15 @@ import { Button, Input } from '../../components/ui';
 import { getMargenGeneral } from '../../db/configuracion';
 import {
   conDisponible,
-  descartarVentaEnEspera,
-  guardarVentaEnEspera,
-  listarVentasEnEspera,
-  retomarVentaEnEspera,
+  descartarEnEspera,
+  guardarEnEspera,
+  listarEnEspera,
+  retomarEnEspera,
   unidadesEnEspera,
+  unidadesPorIngresar,
   type Retenido,
-  type VentaEnEspera,
+  type TipoEnEspera,
+  type OperacionEnEspera,
 } from '../../db/enEspera';
 import { getProducto, reactivarProducto } from '../../db/productos';
 import {
@@ -53,29 +55,29 @@ function esTipo(v: string): v is TipoTransaccion {
   return v === 'venta' || v === 'compra' || v === 'ajuste';
 }
 
-/** Venta que se está viendo: nueva, o retomada de las que están en espera. */
-type VentaActiva = { id: string; retomada: boolean };
+/** Operación que se está viendo: nueva, o retomada de las que están en espera. */
+type Activa = { id: string; tipo: TipoTransaccion; retomada: boolean };
 
 /**
- * Pantalla de operación. En venta puede pasar de una a otra ("Atender a otro")
- * sin navegar: se cambia la venta activa y `key` monta la operación de cero.
- * Así nunca hay dos montadas guardando la misma venta en espera.
+ * Pantalla de operación. Desde una venta o compra se puede pasar a otra
+ * ("Atender a otro") sin navegar: se cambia la activa y `key` monta la operación
+ * de cero. Así nunca hay dos montadas guardando la misma en espera.
  */
 export default function TransaccionScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
   const params = useLocalSearchParams<{ tipo: string; espera?: string }>();
-  const tipo: TipoTransaccion = esTipo(params.tipo) ? params.tipo : 'venta';
 
-  const [activa, setActiva] = useState<VentaActiva>(() => ({
+  const [activa, setActiva] = useState<Activa>(() => ({
     id: params.espera ?? newId(),
+    tipo: esTipo(params.tipo) ? params.tipo : 'venta',
     retomada: params.espera != null,
   }));
-  // Ventas que se dejaron desde acá, de la más vieja a la más reciente: al
+  // Operaciones que se dejaron desde acá, de la más vieja a la más reciente: al
   // terminar la activa se vuelve a la última que siga en espera.
   const [dejadas, setDejadas] = useState<string[]>([]);
 
-  const irA = (siguiente: VentaActiva) => {
+  const irA = (siguiente: Activa) => {
     setDejadas((prev) => [
       ...prev.filter((id) => id !== activa.id && id !== siguiente.id),
       activa.id,
@@ -83,52 +85,55 @@ export default function TransaccionScreen() {
     setActiva(siguiente);
   };
 
-  // Nunca lanza: corre con la venta ya registrada, y un error acá se leería como
+  // Nunca lanza: corre con la operación ya registrada, y un error acá se leería como
   // que no se guardó. Si no se puede saber qué quedó en espera, se sale a Inicio.
   const terminar = async () => {
-    const ventas =
-      dejadas.length > 0 ? await listarVentasEnEspera(db).catch(() => []) : [];
-    const enEspera = new Set(ventas.map((v) => v.id));
-    const pendientes = dejadas.filter((id) => enEspera.has(id));
+    const enEspera =
+      dejadas.length > 0 ? await listarEnEspera(db).catch(() => []) : [];
+    const pendientes = dejadas.flatMap(
+      (id) => enEspera.find((o) => o.id === id) ?? []
+    );
     const anterior = pendientes.pop();
     if (!anterior) {
       router.back();
       return;
     }
-    setDejadas(pendientes);
-    setActiva({ id: anterior, retomada: true });
+    setDejadas(pendientes.map((o) => o.id));
+    setActiva({ id: anterior.id, tipo: anterior.tipo, retomada: true });
   };
 
   return (
     <Operacion
       key={activa.id}
-      tipo={tipo}
-      ventaId={activa.id}
+      tipo={activa.tipo}
+      operacionId={activa.id}
       retomada={activa.retomada}
       onTerminar={terminar}
-      onAtenderOtro={() => irA({ id: newId(), retomada: false })}
-      onCambiarVenta={(id) => irA({ id, retomada: true })}
+      onAtenderOtro={() =>
+        irA({ id: newId(), tipo: 'venta', retomada: false })
+      }
+      onCambiar={(o) => irA({ id: o.id, tipo: o.tipo, retomada: true })}
     />
   );
 }
 
 type OperacionProps = {
   tipo: TipoTransaccion;
-  ventaId: string;
+  operacionId: string;
   retomada: boolean;
-  /** Se guardó o se descartó: volver a la venta anterior o salir. */
+  /** Se guardó o se descartó: volver a la anterior o salir. */
   onTerminar: () => Promise<void>;
   onAtenderOtro: () => void;
-  onCambiarVenta: (id: string) => void;
+  onCambiar: (op: OperacionEnEspera) => void;
 };
 
 function Operacion({
   tipo,
-  ventaId,
+  operacionId,
   retomada,
   onTerminar,
   onAtenderOtro,
-  onCambiarVenta,
+  onCambiar,
 }: OperacionProps) {
   const db = useSQLiteContext();
   const router = useRouter();
@@ -142,31 +147,41 @@ function Operacion({
     tipo === 'venta' && !retomada
   );
 
-  // --- Venta en espera: la venta en curso se guarda sola en cada cambio. ---
+  // --- En espera: la venta o compra en curso se guarda sola en cada cambio. ---
+  const tipoEspera: TipoEnEspera | null = tipo === 'ajuste' ? null : tipo;
+  // Unidades de compras sin finalizar (para explicar por qué no hay stock).
+  const [porIngresar, setPorIngresar] = useState<Retenido>({});
   // Unidades retenidas por OTRAS ventas en espera.
   const [retenido, setRetenido] = useState<Retenido>({});
-  const [otras, setOtras] = useState<VentaEnEspera[]>([]);
+  const [otras, setOtras] = useState<OperacionEnEspera[]>([]);
   const [eligiendo, setEligiendo] = useState(false);
-  // Hasta que no carga lo guardado no se muestra el buscador ni se guarda: el
-  // estado inicial vacío borraría la venta que se está retomando.
-  const [lista, setLista] = useState(tipo !== 'venta');
+  // Margen para sugerir precios en compra; se carga antes de poder agregar.
+  const [margenGeneral, setMargenGeneral] = useState<number | null>(null);
+  // Hasta que no carga lo guardado no se agrega ni se guarda nada: el estado
+  // inicial vacío borraría la operación que se está retomando.
+  const [lista, setLista] = useState(tipoEspera == null);
   // Guardados en orden, para que finalizar espere al último.
   const guardados = useRef<Promise<void>>(Promise.resolve());
   const cerrada = useRef(false);
   const hayProductos = useRef(false);
 
   useEffect(() => {
-    if (tipo !== 'venta') return;
+    if (tipoEspera == null) return;
     let vigente = true;
     (async () => {
-      const [unidades, todas, previa] = await Promise.all([
-        unidadesEnEspera(db, ventaId),
-        listarVentasEnEspera(db),
-        retomada ? retomarVentaEnEspera(db, ventaId) : null,
+      const [margen, unidades, llegan, todas, previa] = await Promise.all([
+        getMargenGeneral(db),
+        unidadesEnEspera(db, operacionId),
+        unidadesPorIngresar(db),
+        listarEnEspera(db),
+        retomada ? retomarEnEspera(db, operacionId) : null,
       ]);
       if (!vigente) return;
-      setRetenido(unidades);
-      setOtras(todas.filter((v) => v.id !== ventaId));
+      setMargenGeneral(margen);
+      // En compra el stock se muestra entero: no se aparta nada.
+      setRetenido(tipoEspera === 'venta' ? unidades : {});
+      setPorIngresar(llegan);
+      setOtras(todas.filter((v) => v.id !== operacionId));
       if (previa) {
         setLineas(previa.lineas);
         setContraparte(previa.cliente);
@@ -179,15 +194,15 @@ function Operacion({
       }
       setLista(true);
     })().catch((e) => {
-      if (vigente) Alert.alert('No se pudo abrir la venta', String(e));
+      if (vigente) Alert.alert(`No se pudo abrir la ${tipoEspera}`, String(e));
     });
     return () => {
       vigente = false;
     };
-  }, [db, tipo, ventaId, retomada]);
+  }, [db, tipoEspera, operacionId, retomada]);
 
   useEffect(() => {
-    if (tipo !== 'venta' || !lista) return;
+    if (tipoEspera == null || !lista) return;
     const habia = hayProductos.current;
     hayProductos.current = lineas.some((l) => l.cantidad > 0);
     // Nada guardado y nada que guardar: se evita una escritura inútil.
@@ -195,25 +210,27 @@ function Operacion({
     guardados.current = guardados.current
       .then(() => {
         if (cerrada.current) return;
-        return guardarVentaEnEspera(db, {
-          id: ventaId,
+        return guardarEnEspera(db, {
+          id: operacionId,
+          tipo: tipoEspera,
           cliente: contraparte,
           lineas,
         });
       })
       .catch((e) => console.warn('[en espera] no se pudo guardar', e));
-  }, [db, tipo, lista, ventaId, retomada, lineas, contraparte]);
+  }, [db, tipoEspera, lista, operacionId, retomada, lineas, contraparte]);
 
-  // Al salir sin finalizar, la venta queda en espera.
+  // Al salir sin finalizar, queda en espera.
   useEffect(
     () => () => {
-      if (hayProductos.current && !cerrada.current) toast('Venta en espera');
+      if (hayProductos.current && !cerrada.current) {
+        toast(tipo === 'compra' ? 'Compra en espera' : 'Venta en espera');
+      }
     },
-    []
+    [tipo]
   );
   // Oculto por defecto: la cámara solo se monta al activarla.
   const [escanerActivo, setEscanerActivo] = useState(false);
-  const [margenGeneral, setMargenGeneral] = useState<number | null>(null);
   // Confirmación al finalizar una compra si algún costo supera el precio de venta
   // (síntoma típico de invertir cantidad y costo). Guarda las líneas a persistir.
   const [alertaCosto, setAlertaCosto] = useState<{
@@ -221,29 +238,6 @@ function Operacion({
     costosos: LineaBorrador[];
   } | null>(null);
 
-  useEffect(() => {
-    getMargenGeneral(db).then(setMargenGeneral);
-  }, [db]);
-
-  // Si una línea de compra se agregó antes de que cargara el margen general,
-  // su precio sugerido pudo calcularse con 0% de margen (ver cambiarCosto/
-  // agregarProducto). Apenas el margen general llega, se recalcula esa línea.
-  useEffect(() => {
-    if (margenGeneral == null || tipo !== 'compra') return;
-    setLineas((prev) =>
-      prev.map((l) =>
-        l.margen_pct_snapshot == null && l.costo_snapshot != null
-          ? {
-              ...l,
-              precio_venta_snapshot: precioConMargen(
-                l.costo_snapshot,
-                margenGeneral
-              ),
-            }
-          : l
-      )
-    );
-  }, [margenGeneral, tipo]);
   // Texto crudo del input de cantidad mientras se escribe (permite vaciar el
   // campo o, en 'ajuste', estados intermedios como "-" sin perderlos). Override
   // efímero del número.
@@ -301,11 +295,13 @@ function Operacion({
           lineas.find((l) => l.barcode === prod.barcode)?.cantidad ?? 0;
         if (enLinea + 1 > prod.stock_actual) {
           const enEspera = retenido[prod.barcode] ?? 0;
+          const llegan = porIngresar[prod.barcode] ?? 0;
           toast(
             (prod.stock_actual <= 0
               ? 'Sin stock disponible'
               : `Stock máximo: ${prod.stock_actual}`) +
-              (enEspera > 0 ? ` (${enEspera} en espera)` : '')
+              (enEspera > 0 ? ` (${enEspera} en espera)` : '') +
+              (llegan > 0 ? `. ${llegan} en una compra sin finalizar` : '')
           );
           return;
         }
@@ -351,7 +347,7 @@ function Operacion({
         ];
       });
     },
-    [tipo, lineas, resaltar, margenGeneral, retenido]
+    [tipo, lineas, resaltar, margenGeneral, retenido, porIngresar]
   );
 
   const agregarPorCodigo = useCallback(
@@ -514,7 +510,7 @@ function Operacion({
   const guardar = async (lineasValidas: LineaBorrador[]) => {
     setGuardando(true);
     // Desde acá no se guarda más en espera, y se espera al guardado en curso:
-    // uno tardío volvería a dejar en espera una venta ya cobrada.
+    // uno tardío volvería a dejar en espera algo ya registrado.
     cerrada.current = true;
     await guardados.current;
     try {
@@ -523,7 +519,7 @@ function Operacion({
         cliente_proveedor: contraparte.trim() || null,
         motivo: tipo === 'ajuste' ? contraparte.trim() || null : null,
         lineas: lineasValidas,
-        enEsperaId: tipo === 'venta' ? ventaId : null,
+        enEsperaId: tipoEspera == null ? null : operacionId,
       });
       toast(TITULOS[tipo] + ' guardada');
       await onTerminar();
@@ -538,7 +534,7 @@ function Operacion({
     }
   };
 
-  // Deja esta venta en espera y pasa a otra. Se espera al último guardado para
+  // Deja esta operación en espera y pasa a otra. Se espera al último guardado para
   // que la siguiente ya vea estas unidades como retenidas.
   const dejarEnEspera = async (seguir: () => void) => {
     setEligiendo(false);
@@ -548,8 +544,10 @@ function Operacion({
 
   const descartar = () => {
     Alert.alert(
-      'Descartar venta',
-      'No se registra ninguna venta y los productos quedan disponibles.',
+      `Descartar ${tipo}`,
+      tipo === 'compra'
+        ? 'Se pierde lo cargado de la factura y no entra nada al stock.'
+        : 'No se registra ninguna venta y los productos quedan disponibles.',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
@@ -559,7 +557,7 @@ function Operacion({
             cerrada.current = true;
             await guardados.current;
             try {
-              await descartarVentaEnEspera(db, ventaId);
+              await descartarEnEspera(db, operacionId);
               await onTerminar();
             } catch (e) {
               cerrada.current = false;
@@ -634,7 +632,7 @@ function Operacion({
         onToggleEscaner={() => setEscanerActivo((v) => !v)}
       />
 
-      {tipo === 'venta' && (conProductos || otras.length > 0) && (
+      {tipoEspera != null && (conProductos || otras.length > 0) && (
         <View style={styles.barraEspera}>
           {conProductos && (
             <Pressable
@@ -647,7 +645,9 @@ function Operacion({
               ]}
             >
               <Ionicons name="person-add" size={16} color={colors.primary} />
-              <Text style={styles.esperaBtnText}>Atender a otro</Text>
+              <Text style={styles.esperaBtnText}>
+                {tipo === 'compra' ? 'Atender cliente' : 'Atender a otro'}
+              </Text>
             </Pressable>
           )}
           {otras.length > 0 && (
@@ -655,12 +655,12 @@ function Operacion({
               // Con una sola en espera no hay nada que elegir: se pasa directo.
               onPress={() =>
                 otras.length === 1
-                  ? dejarEnEspera(() => onCambiarVenta(otras[0].id))
+                  ? dejarEnEspera(() => onCambiar(otras[0]))
                   : setEligiendo(true)
               }
               disabled={guardando}
               accessibilityRole="button"
-              accessibilityLabel={`${otras.length} en espera, cambiar de venta`}
+              accessibilityLabel={`${otras.length} en espera, cambiar`}
               style={({ pressed }) => [
                 styles.esperaBtn,
                 pressed && styles.pressed,
@@ -678,7 +678,7 @@ function Operacion({
               disabled={guardando}
               hitSlop={8}
               accessibilityRole="button"
-              accessibilityLabel="Descartar esta venta"
+              accessibilityLabel={`Descartar esta ${tipo}`}
               style={styles.descartarBtn}
             >
               <Ionicons
@@ -695,7 +695,7 @@ function Operacion({
         visible={eligiendo}
         ventas={otras}
         onClose={() => setEligiendo(false)}
-        onElegir={(id) => dejarEnEspera(() => onCambiarVenta(id))}
+        onElegir={(o) => dejarEnEspera(() => onCambiar(o))}
       />
 
       <BuscadorProducto
@@ -705,6 +705,7 @@ function Operacion({
         modoVenta={tipo === 'venta'}
         cantidades={cantidades}
         retenido={retenido}
+        porIngresar={porIngresar}
       />
 
       <FlatList

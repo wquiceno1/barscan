@@ -17,6 +17,9 @@ sí, y recién ahí se implementan.
 | 7 | Mover "Reconstruir respaldo completo" a "Avanzado" | Ajustes | `app/(tabs)/ajustes.tsx`, `lib/backup.ts` | ✔️ |
 | 8 | Transportes agrupados y navegables por mes | Transporte | `app/transporte.tsx` | ✔️ |
 | 9 | Atender a otro cliente sin cerrar la venta en curso | Venta, Inicio | `app/transaccion/[tipo].tsx`, `components/BuscadorProducto.tsx`, `db/` (tabla nueva), `app/(tabs)/index.tsx` | ✔️ |
+| 10 | Compra en espera mientras se atiende a un cliente | Compra, Inicio | `app/transaccion/[tipo].tsx`, `db/enEspera.ts`, `db/index.ts`, `components/EnEspera.tsx` | ✔️ |
+| 11 | Crear un producto sin salir de la compra | Compra, Nuevo producto | `app/transaccion/[tipo].tsx`, `components/BuscadorProducto.tsx`, `app/producto/nuevo.tsx` | 📝 |
+| 12 | Rediseñar el alta de producto | Nuevo producto, Ficha | `app/producto/nuevo.tsx`, `app/producto/[barcode].tsx`, `db/productos.ts` | 📝 |
 
 ---
 
@@ -269,6 +272,83 @@ llevan ese stock, la venta en espera avisa al retomarla o al finalizar.
 
 **Relación con otros pendientes:** toca los archivos de #1, #2 y #3, ya hechas.
 El stock del buscador y de la grilla tendría que contar lo que está en espera.
+
+---
+
+## 10. Compra en espera
+
+**Levantado:** 2026-12-25
+
+**Problema:** mientras se registra una factura llega un cliente. Hoy la compra
+vive solo en la pantalla: salir la pierde, sin aviso.
+
+**Propuesta:** el mismo mecanismo de la #9, con "Atender cliente" en la compra:
+la deja en espera, abre una venta y al terminar vuelve a la compra.
+
+**Diferencias con una venta en espera:**
+- No resta stock ni lo suma: la mercadería entra recién al finalizar.
+- Al retomar se conservan los costos y precios escritos a mano desde la factura,
+  en vez de releerlos del catálogo.
+- En Inicio se distingue de las ventas (ícono, color y proveedor).
+
+**Decisión (2026-12-25):** si un cliente pide algo que está en la compra sin
+finalizar, se avisa ("24 en una compra sin finalizar") y no se deja vender. Para
+venderlo se finaliza lo cargado y se sigue la factura en otra compra.
+
+**Aprobado (2026-12-25).** Columna `tipo` en `ventas_en_espera` (esquema v9).
+
+---
+
+## 11. Crear un producto sin salir de la compra
+
+**Levantado:** 2026-12-25
+
+**Hoy:** solo se ofrece crear al escanear un código desconocido. Al volver, el
+producto no queda en la compra: hay que buscarlo o escanearlo de nuevo.
+
+**Riesgo actual:** el alta pide "Stock inicial". Si ahí se pone la cantidad de la
+factura y después se carga en la compra, el stock se suma dos veces.
+
+**Propuesta:**
+- En la compra, si el buscador no encuentra nada, ofrecer "Crear «texto»" con el
+  nombre ya puesto.
+- Al guardar, volver a la compra con el producto ya agregado y su costo.
+- Viniendo de una compra, ocultar "Stock inicial": la cantidad va en la compra.
+
+**Relación con otros pendientes:** la #10 se apoya en la #9. La #11 es
+independiente, pero toca la misma pantalla: conviene hacerlas seguidas.
+
+---
+
+## 12. Rediseñar el alta de producto
+
+**Levantado:** 2026-12-25 · **Propuesta, sin decidir**
+
+**Lo que se encontró revisando el código:**
+1. "Precio fijo" no fija nada: el producto se guarda como "margen" y la primera
+   compra recalcula el precio. En la ficha, "Modo" muestra un dato que no dice nada.
+2. En modo margen no se puede redondear el precio sugerido.
+3. Desde Catálogo (+) no se puede escanear ni escribir el código.
+4. Si ahí se desmarca "sin código", se genera un INT- igual, pero el producto
+   queda marcado como si tuviera código real.
+5. "Guardar" no se bloquea: un doble toque en un producto sin código puede crearlo
+   dos veces.
+6. "Stock inicial" siempre visible: si se repite en la compra, duplica el stock.
+7. Un costo escrito como "1.500" se guarda como 1,5.
+8. No avisa si ya existe un producto con un nombre igual o parecido.
+
+**Propuesta:**
+- Un solo flujo de precio: costo → precio sugerido ya cargado y editable. Se quita
+  el selector "margen / fijo"; el margen propio queda en "Más opciones".
+- Código: escanear, escribir o "no tiene código".
+- "Stock inicial" solo desde la carga inicial. Desde Catálogo se explica que la
+  mercadería entra con una compra.
+- Avisar si el nombre ya existe, limpiar los puntos de los montos y bloquear
+  "Guardar" mientras guarda.
+- En la ficha, quitar "Modo".
+
+**Relación con otros pendientes:** la #11 abre esta misma pantalla. Hacer primero
+la #12 y después la #11.
 
 ---
 

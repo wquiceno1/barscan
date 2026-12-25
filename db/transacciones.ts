@@ -6,7 +6,7 @@ import type {
   TransaccionItem,
 } from './types';
 import type { CategoriaTx, SubcatDeduccion } from './salidas';
-import { descartarVentaEnEspera, unidadesEnEspera } from './enEspera';
+import { descartarEnEspera, unidadesEnEspera } from './enEspera';
 import { newId, normalizarBusqueda, nowIso, sqlNormalizar } from './util';
 
 export type NuevaTransaccion = {
@@ -88,7 +88,7 @@ export async function finalizarTransaccion(
   await db.withTransactionAsync(async () => {
     // Las devoluciones son ventas con líneas negativas y ya validan su stock.
     if (t.tipo === 'venta' && t.categoria == null) await verificarStock(db, t);
-    if (t.enEsperaId) await descartarVentaEnEspera(db, t.enEsperaId);
+    if (t.enEsperaId) await descartarEnEspera(db, t.enEsperaId);
 
     await db.runAsync(
       `INSERT INTO transacciones

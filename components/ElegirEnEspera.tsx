@@ -1,17 +1,17 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { VentaEnEspera } from '../db/enEspera';
+import type { OperacionEnEspera } from '../db/enEspera';
 import { colors, font, radius, spacing } from '../theme/tokens';
-import { TarjetaEnEspera } from './VentasEnEspera';
+import { TarjetaEnEspera } from './EnEspera';
 
 type Props = {
   visible: boolean;
-  ventas: VentaEnEspera[];
+  ventas: OperacionEnEspera[];
   onClose: () => void;
-  onElegir: (id: string) => void;
+  onElegir: (op: OperacionEnEspera) => void;
 };
 
-/** Hoja para pasar a otra venta en espera sin salir de la pantalla de venta. */
+/** Hoja para pasar a otra operación en espera sin salir de la pantalla. */
 export default function ElegirEnEspera({
   visible,
   ventas,
@@ -29,7 +29,7 @@ export default function ElegirEnEspera({
         {/* Captura los toques dentro de la hoja para que no la cierren. */}
         <Pressable style={styles.hoja}>
           <View style={styles.head}>
-            <Text style={styles.titulo}>Ventas en espera</Text>
+            <Text style={styles.titulo}>En espera</Text>
             <Pressable
               onPress={onClose}
               hitSlop={8}
@@ -44,7 +44,7 @@ export default function ElegirEnEspera({
               <TarjetaEnEspera
                 key={v.id}
                 venta={v}
-                onPress={() => onElegir(v.id)}
+                onPress={() => onElegir(v)}
               />
             ))}
           </ScrollView>
