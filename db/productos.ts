@@ -27,6 +27,7 @@ export type OpcionesListado = {
   dir?: DireccionOrden;
   soloStockBajo?: boolean;
   soloInactivos?: boolean; // muestra solo los desactivados (activo = 0)
+  soloConStock?: boolean; // oculta los agotados (buscador de ventas)
 };
 
 export async function listarProductos(
@@ -39,6 +40,7 @@ export async function listarProductos(
     dir = 'asc',
     soloStockBajo = false,
     soloInactivos = false,
+    soloConStock = false,
   } = opciones;
 
   // activo es 0/1 derivado de un booleano del código (no de entrada de usuario).
@@ -61,6 +63,7 @@ export async function listarProductos(
     where.push('stock_actual <= ?');
     params.push(UMBRAL_STOCK_BAJO);
   }
+  if (soloConStock) where.push('stock_actual > 0');
 
   // Dirección y columna salen de listas blancas (nunca de texto del usuario).
   const dirSql = dir === 'desc' ? 'DESC' : 'ASC';

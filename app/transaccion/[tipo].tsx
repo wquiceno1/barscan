@@ -48,7 +48,8 @@ export default function TransaccionScreen() {
   const [lineas, setLineas] = useState<LineaBorrador[]>([]);
   const [contraparte, setContraparte] = useState('');
   const [guardando, setGuardando] = useState(false);
-  const [buscadorVisible, setBuscadorVisible] = useState(false);
+  // En venta se entra directo al buscador, con la grilla de más vendidos.
+  const [buscadorVisible, setBuscadorVisible] = useState(tipo === 'venta');
   // Oculto por defecto: la cámara solo se monta al activarla.
   const [escanerActivo, setEscanerActivo] = useState(false);
   const [margenGeneral, setMargenGeneral] = useState<number | null>(null);
@@ -106,6 +107,11 @@ export default function TransaccionScreen() {
   const total = lineas.reduce(
     (acc, l) => acc + l.cantidad * l.precio_unitario_snapshot,
     0
+  );
+
+  // Unidades por código, para el contador del buscador en venta.
+  const cantidades = Object.fromEntries(
+    lineas.map((l) => [l.barcode, l.cantidad])
   );
 
   // Agrega/incrementa la línea de un producto (compartido por escaneo y buscador).
@@ -422,6 +428,8 @@ export default function TransaccionScreen() {
         visible={buscadorVisible}
         onClose={() => setBuscadorVisible(false)}
         onSelect={agregarProducto}
+        modoVenta={tipo === 'venta'}
+        cantidades={cantidades}
       />
 
       <FlatList
