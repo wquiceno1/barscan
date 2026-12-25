@@ -12,16 +12,9 @@ Módulos relevantes: `lib/firebase.ts`, `lib/auth.ts`, `lib/backup.ts`,
 
 ## Pruebas pendientes
 
-### 1. Ingreso con huella
-- [ ] Tras iniciar sesión con email/clave, aceptar "Activar ingreso con huella"
-      y verificar que guarda credenciales (`expo-secure-store`).
-- [ ] Cerrar sesión y comprobar que aparece **"Entrar con huella"** y que entra
-      bien.
-- [ ] En la pantalla de recuperación (`RecuperarGate`), tras recuperar, ofrece
-      activar huella (solo si el equipo tiene huella registrada).
-
-**Recordatorio de diseño:** la huella es atajo **local** en Android, NO método
-de recuperación. En un teléfono nuevo el primer ingreso es siempre email/clave.
+### 1. Ingreso con huella — retirado (2026-12-25)
+Se quitó de la app porque no se usaba (ver #6 en
+[PENDIENTES-CAMPO.md](../PENDIENTES-CAMPO.md)).
 
 ### 2. Respaldo manual e indicadores (Ajustes → Respaldo)
 - [ ] Botón **"Respaldar ahora"** sube pendientes y muestra el toast correcto.
@@ -65,6 +58,3 @@ anotado para cerrar el espejo al 100%.
   productos usan borrado lógico (`activo=0`), que sí se sincroniza. No hay
   borrado físico de transacciones en la app, así que no aplica hoy; si algún
   día se permite borrar, habría que decidir cómo reflejarlo en Firestore.
-- **Posible candado de app con huella:** hoy la huella sirve para re-login.
-  Si se quiere un bloqueo de la app al abrir (estilo banca), sería una función
-  aparte (gate biométrico por arranque), evaluada en su momento.

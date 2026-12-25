@@ -11,10 +11,10 @@ sí, y recién ahí se implementan.
 | 1 | Ocultar productos sin stock en el buscador de ventas | Venta | `db/productos.ts`, `components/BuscadorProducto.tsx`, `app/transaccion/[tipo].tsx` | ✔️ |
 | 2 | Agregar varios productos distintos en una sola búsqueda | Venta | `components/BuscadorProducto.tsx`, `app/transaccion/[tipo].tsx` | ✔️ |
 | 3 | Grilla con los 10 más vendidos al abrir el buscador | Venta | `db/destacados.ts` (nuevo), `components/BuscadorProducto.tsx`, `app/transaccion/[tipo].tsx` | ✔️ |
-| 4 | Ocultar la carga inicial del catálogo en un acordeón | Ajustes | `app/(tabs)/ajustes.tsx` | ✅ |
+| 4 | Ocultar la carga inicial del catálogo en un acordeón | Ajustes | `app/(tabs)/ajustes.tsx` | ✔️ |
 | 5 | Quitar los reportes imprimibles (PDF) | Reportes | `app/(tabs)/reportes.tsx`, `lib/reportePdf.ts`, `db/reportes.ts`, `package.json` | ✅ |
-| 6 | Quitar el ingreso con huella | Ajustes, Recuperar respaldo | `lib/auth.ts`, `app/(tabs)/ajustes.tsx`, `components/RecuperarGate.tsx`, `app.json`, `package.json` | ✅ |
-| 7 | Mover "Reconstruir respaldo completo" a "Avanzado" | Ajustes | `app/(tabs)/ajustes.tsx`, `lib/backup.ts` | ✅ |
+| 6 | Quitar el ingreso con huella | Ajustes, Recuperar respaldo | `lib/auth.ts`, `app/(tabs)/ajustes.tsx`, `components/RecuperarGate.tsx`, `app.json`, `package.json` | ✔️ |
+| 7 | Mover "Reconstruir respaldo completo" a "Avanzado" | Ajustes | `app/(tabs)/ajustes.tsx`, `lib/backup.ts` | ✔️ |
 
 ---
 
@@ -152,6 +152,8 @@ una copia de los datos reales en Expo Go.
 **Propuesta:** moverla a un acordeón **"Avanzado"** al final de Ajustes, cerrado
 por defecto, igual que el de Porcentajes. La pantalla de carga no cambia.
 
+**Agregado (2026-12-25):** "Anular un movimiento" también pasa a "Avanzado".
+
 ---
 
 ## 5. Quitar los reportes imprimibles (PDF)
@@ -203,6 +205,8 @@ borra el respaldo en la nube. El respaldo normal solo sube cambios nuevos.
 **De paso:** borrar `vaciarRespaldoRemoto` (`lib/backup.ts`) y
 `vaciarDatosLocales` (`db/mantenimiento.ts`). Nadie las usa, y una borra toda la
 nube.
+
+**Aprobado (2026-12-25):** #4, #6 y #7, con visto bueno del usuario.
 
 ---
 

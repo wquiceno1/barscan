@@ -206,7 +206,7 @@ export default function CatalogoScreen() {
                 ? 'No hay productos desactivados.'
                 : soloStockBajo
                   ? 'Ningún producto está por debajo del umbral.'
-                  : 'Agrega productos con el botón + o usa la carga inicial escaneando.'
+                  : 'Agrega productos con el botón + o usa la carga inicial (Ajustes → Avanzado).'
             }
           />
         }

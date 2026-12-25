@@ -21,9 +21,7 @@
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.CAMERA",
-        "android.permission.RECORD_AUDIO",
-        "android.permission.USE_BIOMETRIC",
-        "android.permission.USE_FINGERPRINT"
+        "android.permission.RECORD_AUDIO"
       ]
     },
     "web": {
@@ -38,8 +36,6 @@
       ],
       "expo-router",
       "expo-sqlite",
-      "expo-secure-store",
-      "expo-local-authentication",
       "expo-font",
       "@react-native-community/datetimepicker"
     ],

@@ -44,7 +44,7 @@ Esto no es un proyecto de tutorial: es software que **se usa a diario en un nego
 - **Salidas sin venta**: entregas (ej. al colegio de la vereda) y deducciones con motivo — aseo/uso interno, vencido/caducado, dañado en transporte. Descuentan stock valorizado sin contaminar las ventas.
 - **Costo de transporte**: registro de fletes pagados, como categoría propia del flujo de caja (no se mezcla con compras).
 - **Cambios y devoluciones**: un cliente devuelve o cambia un producto ya vendido; en un solo flujo lo que devuelve entra al stock y lo que lleva sale, con el reembolso o cobro de la diferencia. Se persiste como venta neta (líneas negativas), sin inflar ventas ni utilidad y sin migración de esquema.
-- **Anulación de movimientos** (Ajustes → Corregir movimientos): borra una venta, compra o ajuste cargado por error y devuelve el stock a como estaba. El borrado **se propaga a la nube** mediante lápidas (ver abajo), en vez de quedar solo en el teléfono. Un ajuste que sanó un faltante no se puede anular sin resolver antes el faltante.
+- **Anulación de movimientos** (Ajustes → Avanzado): borra una venta, compra o ajuste cargado por error y devuelve el stock a como estaba. El borrado **se propaga a la nube** mediante lápidas (ver abajo), en vez de quedar solo en el teléfono. Un ajuste que sanó un faltante no se puede anular sin resolver antes el faltante.
 
 ### Inventario y catálogo
 - **Carga inicial por sesión de escaneo**: se recorre la tienda escaneando producto por producto; el conteo inicial queda registrado como movimiento trazable.
@@ -70,7 +70,7 @@ Esto no es un proyecto de tutorial: es software que **se usa a diario en un nego
 ### Respaldo y seguridad
 - **Respaldo automático a Firestore** (espejo unidireccional): cada fila modificada se marca `synced=0` y un proceso ligero la empuja cuando hay red, en lotes.
 - **Recuperación ante pérdida del teléfono**: en un equipo nuevo con base vacía, la app restaura todo desde el respaldo.
-- **Login con email/clave + ingreso con huella** (credenciales cifradas en SecureStore). La huella es un atajo local, no un método de recuperación.
+- **Login con email/clave**; la sesión se conserva entre reinicios.
 - **Borrados que sí viajan**: como la restauración es `INSERT OR REPLACE` y nunca borra filas, al anular un movimiento o borrar un transporte se guarda una *lápida* (`eliminaciones`) que el respaldo traduce en un `delete` del documento espejo. Sin eso, borrar en el teléfono no llegaría a Firestore y borrar en Firestore no llegaría al teléfono.
 
 ---
@@ -155,7 +155,7 @@ Esquema **aditivo** por migraciones (`PRAGMA user_version`, hoy en **v7**): nunc
 | Base de datos | expo-sqlite (WAL, migraciones versionadas) |
 | Escáner | expo-camera (EAN/UPC) |
 | Respaldo | Firebase JS SDK → Firestore |
-| Autenticación | Firebase Auth + expo-local-authentication (huella) + expo-secure-store |
+| Autenticación | Firebase Auth (email/clave) |
 | PDF | expo-print + expo-sharing |
 | Distribución | EAS Build (APK preview / AAB production) |
 

@@ -1,6 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useCallback, useRef, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useState, type ReactNode } from 'react';
+import {
+  Alert,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import type { User } from 'firebase/auth';
@@ -19,13 +27,8 @@ import {
 } from '../../db/configuracion';
 import {
   cerrarSesion,
-  huellaConfigurada,
-  huellaDisponible,
   iniciarSesion,
-  iniciarSesionConHuella,
-  olvidarHuella,
   onCambioSesion,
-  recordarHuella,
   usuarioActual,
 } from '../../lib/auth';
 import {
@@ -63,7 +66,6 @@ export default function AjustesScreen() {
   const [margen, setMargen] = useState('');
   const [salario, setSalario] = useState('');
   const [muestra, setMuestra] = useState('');
-  const [pctAbierto, setPctAbierto] = useState(false);
 
   // --- Respaldo ---
   const [usuario, setUsuario] = useState<User | null>(usuarioActual());
@@ -72,23 +74,16 @@ export default function AjustesScreen() {
   const [cargando, setCargando] = useState(false);
   const [respaldando, setRespaldando] = useState(false);
   const [reconstruyendo, setReconstruyendo] = useState(false);
-  const [huellaDisp, setHuellaDisp] = useState(false);
-  const [huellaConf, setHuellaConf] = useState(false);
   const [ultimo, setUltimo] = useState<string | null>(null);
   const [pendientes, setPendientes] = useState(0);
   const [restaurando, setRestaurando] = useState(false);
   // Avance de la operación larga en curso (reconstruir o restaurar); null
   // cuando no hay ninguna.
   const [progreso, setProgreso] = useState<ProgresoRespaldo | null>(null);
-  // Guarda la contraseña de la sesión actual para poder activar la huella
-  // sin volver a pedirla. Se limpia al cerrar sesión.
-  const pwRef = useRef<string | null>(null);
 
   const refrescar = useCallback(async () => {
     const u = usuarioActual();
     setUsuario(u);
-    setHuellaDisp(await huellaDisponible());
-    setHuellaConf(await huellaConfigurada());
     if (u) {
       const e = await estadoRespaldo(db);
       setUltimo(e.ultimoRespaldo);
@@ -136,37 +131,9 @@ export default function AjustesScreen() {
     setCargando(true);
     try {
       await iniciarSesion(email, password);
-      pwRef.current = password;
       setPassword('');
       await refrescar();
       toast('Sesión iniciada');
-      if ((await huellaDisponible()) && !(await huellaConfigurada())) {
-        Alert.alert(
-          'Ingreso con huella',
-          '¿Activar el ingreso con huella en este equipo para la próxima vez?',
-          [
-            { text: 'Ahora no', style: 'cancel' },
-            { text: 'Activar', onPress: activarHuella },
-          ]
-        );
-      }
-    } catch (e) {
-      Alert.alert('No se pudo iniciar sesión', mensajeError(e));
-    } finally {
-      setCargando(false);
-    }
-  };
-
-  const loginHuella = async () => {
-    setCargando(true);
-    try {
-      const ok = await iniciarSesionConHuella();
-      if (!ok) {
-        toast('Usa tu contraseña');
-      } else {
-        await refrescar();
-        toast('Sesión iniciada');
-      }
     } catch (e) {
       Alert.alert('No se pudo iniciar sesión', mensajeError(e));
     } finally {
@@ -248,102 +215,47 @@ export default function AjustesScreen() {
     );
   };
 
-  const activarHuella = async () => {
-    if (!pwRef.current) {
-      Alert.alert(
-        'Vuelve a iniciar sesión',
-        'Cierra sesión e ingresa de nuevo para activar la huella.'
-      );
-      return;
-    }
-    await recordarHuella(usuario?.email ?? email, pwRef.current);
-    await refrescar();
-    toast('Huella activada');
-  };
-
-  const desactivarHuella = async () => {
-    await olvidarHuella();
-    await refrescar();
-    toast('Huella desactivada');
-  };
-
   const logout = async () => {
     await cerrarSesion();
-    pwRef.current = null;
     await refrescar();
     toast('Sesión cerrada');
   };
 
   return (
     <Screen padded scroll>
-      <Card style={{ gap: spacing.sm }}>
-        <Pressable
-          style={styles.pctHead}
-          onPress={() => setPctAbierto((v) => !v)}
-        >
-          <View style={styles.head}>
-            <Ionicons name="options-outline" size={20} color={colors.primary} />
-            <Text style={styles.title}>Porcentajes</Text>
-          </View>
-          <Ionicons
-            name={pctAbierto ? 'chevron-up' : 'chevron-down'}
-            size={20}
-            color={colors.textMuted}
-          />
-        </Pressable>
-        {pctAbierto && (
-          <>
-            <Text style={styles.help}>
-              Margen para sugerir precios (modo “calcular con margen”) y el
-              porcentaje de tu salario mensual sobre el efectivo del mes
-              (estimado o contado) más lo invertido en compras y transporte.
-            </Text>
-            <View style={styles.pctRow}>
-              <View style={styles.pctCol}>
-                <Input
-                  label="Margen (%)"
-                  keyboardType="numeric"
-                  value={margen}
-                  onChangeText={setMargen}
-                />
-              </View>
-              <View style={styles.pctCol}>
-                <Input
-                  label="Salario (%)"
-                  keyboardType="numeric"
-                  value={salario}
-                  onChangeText={setSalario}
-                />
-              </View>
-            </View>
-            <Input
-              label="Productos a contar por mes"
-              hint="Cuántos productos pide el chequeo de inventario cada mes (rotación)."
-              keyboardType="numeric"
-              value={muestra}
-              onChangeText={setMuestra}
-            />
-            <Button label="Guardar" icon="save" onPress={guardarPorcentajes} />
-          </>
-        )}
-      </Card>
-
-      <Card style={[styles.respaldo, { gap: spacing.sm }]}>
-        <View style={styles.head}>
-          <Ionicons name="scan-outline" size={20} color={colors.primary} />
-          <Text style={styles.title}>Carga inicial del catálogo</Text>
-        </View>
+      <Acordeon titulo="Porcentajes" icono="options-outline">
         <Text style={styles.help}>
-          Escanea toda la tienda para dar de alta los productos de una sola vez.
-          Pensado para el primer arranque.
+          Margen para sugerir precios (modo “calcular con margen”) y el
+          porcentaje de tu salario mensual sobre el efectivo del mes
+          (estimado o contado) más lo invertido en compras y transporte.
         </Text>
-        <Button
-          label="Iniciar carga"
-          icon="scan"
-          variant="secondary"
-          onPress={() => router.push('/carga-inicial')}
+        <View style={styles.pctRow}>
+          <View style={styles.pctCol}>
+            <Input
+              label="Margen (%)"
+              keyboardType="numeric"
+              value={margen}
+              onChangeText={setMargen}
+            />
+          </View>
+          <View style={styles.pctCol}>
+            <Input
+              label="Salario (%)"
+              keyboardType="numeric"
+              value={salario}
+              onChangeText={setSalario}
+            />
+          </View>
+        </View>
+        <Input
+          label="Productos a contar por mes"
+          hint="Cuántos productos pide el chequeo de inventario cada mes (rotación)."
+          keyboardType="numeric"
+          value={muestra}
+          onChangeText={setMuestra}
         />
-      </Card>
+        <Button label="Guardar" icon="save" onPress={guardarPorcentajes} />
+      </Acordeon>
 
       <Card style={[styles.respaldo, { gap: spacing.sm }]}>
         <View style={styles.head}>
@@ -362,7 +274,7 @@ export default function AjustesScreen() {
               Último respaldo: {fechaLegible(ultimo)}
             </Text>
             <Text style={styles.help}>Cambios pendientes: {pendientes}</Text>
-            {progreso && (
+            {restaurando && progreso && (
               <ProgressBar
                 valor={progreso.valor}
                 etiqueta={progreso.fase}
@@ -376,18 +288,6 @@ export default function AjustesScreen() {
               onPress={respaldarAhora}
             />
             <Text style={styles.help}>
-              Si borraste una coleccion en Firestore por error, usa la
-              reconstruccion completa para volver a subir todo el respaldo desde
-              este telefono.
-            </Text>
-            <Button
-              label="Reconstruir respaldo completo"
-              icon="refresh-circle"
-              variant="secondary"
-              loading={reconstruyendo}
-              onPress={reconstruirRespaldo}
-            />
-            <Text style={styles.help}>
               Si se corrigieron datos directamente en la nube, usa este botón
               para traer esos cambios al teléfono.
             </Text>
@@ -398,22 +298,6 @@ export default function AjustesScreen() {
               loading={restaurando}
               onPress={restaurarDesdeNube}
             />
-            {huellaDisp &&
-              (huellaConf ? (
-                <Button
-                  label="Desactivar huella"
-                  icon="finger-print"
-                  variant="secondary"
-                  onPress={desactivarHuella}
-                />
-              ) : (
-                <Button
-                  label="Activar ingreso con huella"
-                  icon="finger-print"
-                  variant="secondary"
-                  onPress={activarHuella}
-                />
-              ))}
             <Button
               label="Cerrar sesión"
               icon="log-out"
@@ -447,27 +331,19 @@ export default function AjustesScreen() {
               loading={cargando}
               onPress={login}
             />
-            {huellaDisp && huellaConf && (
-              <Button
-                label="Entrar con huella"
-                icon="finger-print"
-                variant="secondary"
-                onPress={loginHuella}
-              />
-            )}
           </>
         )}
       </Card>
 
-      <Card style={[styles.respaldo, { gap: spacing.sm }]}>
-        <View style={styles.head}>
-          <Ionicons name="create-outline" size={20} color={colors.ajuste} />
-          <Text style={styles.title}>Corregir movimientos</Text>
-        </View>
+      <Acordeon
+        titulo="Avanzado"
+        icono="construct-outline"
+        style={styles.respaldo}
+      >
         <Text style={styles.help}>
-          Anula una venta, compra o ajuste que se registró por error. Devuelve
-          el stock a como estaba y borra la operación también del respaldo en la
-          nube.
+          Corregir movimientos: anula una venta, compra o ajuste que se registró
+          por error. Devuelve el stock a como estaba y borra la operación
+          también del respaldo en la nube.
         </Text>
         <Button
           label="Anular un movimiento"
@@ -475,8 +351,76 @@ export default function AjustesScreen() {
           variant="secondary"
           onPress={() => router.push('/anular')}
         />
-      </Card>
+        <Text style={styles.help}>
+          Carga inicial: escanea toda la tienda para dar de alta los productos
+          de una sola vez. Pensado para el primer arranque.
+        </Text>
+        <Button
+          label="Carga inicial del catálogo"
+          icon="scan"
+          variant="secondary"
+          onPress={() => router.push('/carga-inicial')}
+        />
+        {usuario && (
+          <>
+            <Text style={styles.help}>
+              Reconstruir: vuelve a subir todo desde este teléfono. Úsalo solo
+              si se borró o se dañó el respaldo en la nube.
+            </Text>
+            {reconstruyendo && progreso && (
+              <ProgressBar
+                valor={progreso.valor}
+                etiqueta={progreso.fase}
+                detalle={progreso.detalle ?? undefined}
+              />
+            )}
+            <Button
+              label="Reconstruir respaldo completo"
+              icon="refresh-circle"
+              variant="secondary"
+              loading={reconstruyendo}
+              onPress={reconstruirRespaldo}
+            />
+          </>
+        )}
+      </Acordeon>
     </Screen>
+  );
+}
+
+/** Tarjeta plegable, cerrada por defecto. */
+function Acordeon({
+  titulo,
+  icono,
+  style,
+  children,
+}: {
+  titulo: string;
+  icono: keyof typeof Ionicons.glyphMap;
+  style?: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  const [abierto, setAbierto] = useState(false);
+  return (
+    <Card style={[{ gap: spacing.sm }, style]}>
+      <Pressable
+        style={styles.acordeonHead}
+        onPress={() => setAbierto((v) => !v)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: abierto }}
+      >
+        <View style={styles.head}>
+          <Ionicons name={icono} size={20} color={colors.primary} />
+          <Text style={styles.title}>{titulo}</Text>
+        </View>
+        <Ionicons
+          name={abierto ? 'chevron-up' : 'chevron-down'}
+          size={20}
+          color={colors.textMuted}
+        />
+      </Pressable>
+      {abierto && children}
+    </Card>
   );
 }
 
@@ -485,7 +429,7 @@ const styles = StyleSheet.create({
   respaldo: { marginTop: spacing.lg },
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   title: { fontSize: font.md, fontWeight: '700', color: colors.text },
-  pctHead: {
+  acordeonHead: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

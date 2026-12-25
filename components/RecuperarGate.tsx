@@ -2,17 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Modal, StyleSheet, Text, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Button, Card, Input, Screen } from './ui';
-import {
-  huellaConfigurada,
-  huellaDisponible,
-  iniciarSesion,
-  iniciarSesionConHuella,
-  recordarHuella,
-  usuarioActual,
-} from '../lib/auth';
+import { iniciarSesion, usuarioActual } from '../lib/auth';
 import { baseVacia, restaurar } from '../lib/backup';
 import { hayRed } from '../lib/red';
-import { toast } from '../lib/feedback';
 import { colors, font, spacing } from '../theme/tokens';
 
 function mensajeError(e: unknown): string {
@@ -40,25 +32,20 @@ export default function RecuperarGate() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [cargando, setCargando] = useState(false);
-  const [huella, setHuella] = useState(false);
 
   const evaluar = useCallback(async () => {
     if (usuarioActual()) {
       setVisible(false);
       return;
     }
-    const vacia = await baseVacia(db);
-    setVisible(vacia);
-    if (vacia) {
-      setHuella((await huellaDisponible()) && (await huellaConfigurada()));
-    }
+    setVisible(await baseVacia(db));
   }, [db]);
 
   useEffect(() => {
     evaluar();
   }, [evaluar]);
 
-  const recuperar = async (emailUsado: string, passwordUsado: string) => {
+  const recuperar = async () => {
     if (!(await hayRed())) {
       Alert.alert(
         'Sin conexión',
@@ -67,13 +54,6 @@ export default function RecuperarGate() {
       return;
     }
     const n = await restaurar(db);
-    if (
-      passwordUsado &&
-      (await huellaDisponible()) &&
-      !(await huellaConfigurada())
-    ) {
-      await recordarHuella(emailUsado, passwordUsado);
-    }
     setVisible(false);
     Alert.alert(
       'Recuperación completa',
@@ -91,20 +71,7 @@ export default function RecuperarGate() {
     setCargando(true);
     try {
       await iniciarSesion(email, password);
-      await recuperar(email, password);
-    } catch (e) {
-      Alert.alert('No se pudo iniciar sesión', mensajeError(e));
-    } finally {
-      setCargando(false);
-    }
-  };
-
-  const loginHuella = async () => {
-    setCargando(true);
-    try {
-      const ok = await iniciarSesionConHuella();
-      if (!ok) toast('Usa tu contraseña');
-      else await recuperar('', '');
+      await recuperar();
     } catch (e) {
       Alert.alert('No se pudo iniciar sesión', mensajeError(e));
     } finally {
@@ -145,14 +112,6 @@ export default function RecuperarGate() {
             loading={cargando}
             onPress={login}
           />
-          {huella && (
-            <Button
-              label="Entrar con huella"
-              icon="finger-print"
-              variant="secondary"
-              onPress={loginHuella}
-            />
-          )}
         </Card>
 
         <Button
