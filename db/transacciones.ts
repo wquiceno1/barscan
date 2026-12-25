@@ -6,6 +6,7 @@ import type {
   TransaccionItem,
 } from './types';
 import type { CategoriaTx, SubcatDeduccion } from './salidas';
+import { descartarVentaEnEspera, unidadesEnEspera } from './enEspera';
 import { newId, normalizarBusqueda, nowIso, sqlNormalizar } from './util';
 
 export type NuevaTransaccion = {
@@ -18,7 +19,37 @@ export type NuevaTransaccion = {
   categoria?: CategoriaTx | null;
   subcategoria?: SubcatDeduccion | null;
   lineas: LineaBorrador[];
+  // Venta en espera de la que sale esta transacción: se quita al guardar.
+  enEsperaId?: string | null;
 };
+
+/** La venta pide más de lo disponible; `message` se puede mostrar tal cual. */
+export class StockInsuficienteError extends Error {}
+
+/**
+ * Revisa una venta contra el stock real menos lo que retienen otras ventas en
+ * espera: lo que muestra la pantalla se leyó al agregar y pudo cambiar.
+ */
+async function verificarStock(
+  db: SQLiteDatabase,
+  t: NuevaTransaccion
+): Promise<void> {
+  const retenido = await unidadesEnEspera(db, t.enEsperaId ?? null);
+  for (const l of t.lineas) {
+    const row = await db.getFirstAsync<{ stock_actual: number }>(
+      'SELECT stock_actual FROM productos WHERE barcode = ?',
+      l.barcode
+    );
+    const enEspera = retenido[l.barcode] ?? 0;
+    const disponible = Math.max(0, (row?.stock_actual ?? 0) - enEspera);
+    if (l.cantidad > disponible) {
+      throw new StockInsuficienteError(
+        `${l.nombre}: pediste ${l.cantidad} y hay ${disponible} disponibles` +
+          (enEspera > 0 ? ` (${enEspera} en otra venta en espera).` : '.')
+      );
+    }
+  }
+}
 
 /** Delta de stock que aplica una línea según el tipo de transacción. */
 function deltaStock(
@@ -55,6 +86,10 @@ export async function finalizarTransaccion(
       );
 
   await db.withTransactionAsync(async () => {
+    // Las devoluciones son ventas con líneas negativas y ya validan su stock.
+    if (t.tipo === 'venta' && t.categoria == null) await verificarStock(db, t);
+    if (t.enEsperaId) await descartarVentaEnEspera(db, t.enEsperaId);
+
     await db.runAsync(
       `INSERT INTO transacciones
          (id, tipo, fecha_hora, cliente_proveedor, motivo, categoria,

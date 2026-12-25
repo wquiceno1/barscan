@@ -16,6 +16,7 @@ sí, y recién ahí se implementan.
 | 6 | Quitar el ingreso con huella | Ajustes, Recuperar respaldo | `lib/auth.ts`, `app/(tabs)/ajustes.tsx`, `components/RecuperarGate.tsx`, `app.json`, `package.json` | ✔️ |
 | 7 | Mover "Reconstruir respaldo completo" a "Avanzado" | Ajustes | `app/(tabs)/ajustes.tsx`, `lib/backup.ts` | ✔️ |
 | 8 | Transportes agrupados y navegables por mes | Transporte | `app/transporte.tsx` | ✔️ |
+| 9 | Atender a otro cliente sin cerrar la venta en curso | Venta, Inicio | `app/transaccion/[tipo].tsx`, `components/BuscadorProducto.tsx`, `db/` (tabla nueva), `app/(tabs)/index.tsx` | 🔧 paso 1 de 2 |
 
 ---
 
@@ -223,6 +224,50 @@ registros de ese mes, con el total y la cantidad. Al guardar uno con fecha de
 otro mes, la pantalla salta a ese mes.
 
 **Relación con otros pendientes:** ninguna.
+
+---
+
+## 9. Atender a otro cliente sin cerrar la venta en curso
+
+**Levantado:** 2026-12-25
+
+**Problema:** el cliente X todavía está eligiendo y llega Y, que quiere una sola
+cosa. Hoy hay que cerrar la venta de X incompleta o dejar la de Y sin registrar.
+
+**Hoy en el código:**
+- La venta en curso vive solo en la memoria de la pantalla. Al salir se pierde,
+  sin aviso.
+- El tope de stock usa el valor leído al agregar cada producto. Al finalizar no
+  se vuelve a revisar: con dos ventas abiertas, el stock podría quedar negativo.
+
+**Ideas del usuario:** (1) guardar la venta como borrador y retomarla; (2) abrir
+una venta express dentro de la venta y volver.
+
+**Propuesta: ventas en espera** (la 2 como experiencia, la 1 como base)
+- Botón "Atender a otro" en la venta: deja a X en espera y abre una venta vacía.
+- Al finalizar la de Y, vuelve sola a la de X, tal como estaba.
+- La venta en curso se guarda sola en el teléfono. Si se sale de la pantalla o se
+  cierra la app, queda en espera y se retoma desde Inicio.
+- Una venta en espera no descuenta stock, no cuenta en reportes y no se sube a la
+  nube. Va en una tabla propia, porque `configuracion` se respalda completa.
+- Al finalizar siempre se revisa el stock real.
+
+**Decisión (2026-12-25):** lo que está en espera se resta de lo disponible para
+las demás ventas. Se retoma a mano desde Inicio; solo al terminar o descartar la
+venta de Y se vuelve automáticamente a la de X.
+
+**Paso 1, validado por el usuario (2026-12-25):** guardado automático, lista en
+Inicio para retomar o descartar, resta del stock y control de stock al finalizar.
+Tabla local `ventas_en_espera` (esquema v8), sin respaldo.
+
+**Paso 2, pendiente:** botón "Atender a otro", vuelta automática y aviso "1 en
+espera" dentro de la venta.
+
+**Límite conocido:** Salida y Cambio no descuentan lo que está en espera. Si se
+llevan ese stock, la venta en espera avisa al retomarla o al finalizar.
+
+**Relación con otros pendientes:** toca los archivos de #1, #2 y #3, ya hechas.
+El stock del buscador y de la grilla tendría que contar lo que está en espera.
 
 ---
 

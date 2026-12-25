@@ -17,10 +17,20 @@ import BuscadorProducto from '../../components/BuscadorProducto';
 import { BarraAgregar, RecuadroEscaner } from '../../components/EscanerActivable';
 import { Button, Input } from '../../components/ui';
 import { getMargenGeneral } from '../../db/configuracion';
+import {
+  conDisponible,
+  guardarVentaEnEspera,
+  retomarVentaEnEspera,
+  unidadesEnEspera,
+  type Retenido,
+} from '../../db/enEspera';
 import { getProducto, reactivarProducto } from '../../db/productos';
-import { finalizarTransaccion } from '../../db/transacciones';
+import {
+  finalizarTransaccion,
+  StockInsuficienteError,
+} from '../../db/transacciones';
 import type { LineaBorrador, Producto, TipoTransaccion } from '../../db/types';
-import { formatCOP, precioConMargen } from '../../db/util';
+import { formatCOP, newId, precioConMargen } from '../../db/util';
 import { toast } from '../../lib/feedback';
 import { colors, font, radius, shadow, spacing } from '../../theme/tokens';
 
@@ -42,14 +52,84 @@ function esTipo(v: string): v is TipoTransaccion {
 export default function TransaccionScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
-  const params = useLocalSearchParams<{ tipo: string }>();
+  const params = useLocalSearchParams<{ tipo: string; espera?: string }>();
   const tipo: TipoTransaccion = esTipo(params.tipo) ? params.tipo : 'venta';
 
   const [lineas, setLineas] = useState<LineaBorrador[]>([]);
   const [contraparte, setContraparte] = useState('');
   const [guardando, setGuardando] = useState(false);
-  // En venta se entra directo al buscador, con la grilla de más vendidos.
-  const [buscadorVisible, setBuscadorVisible] = useState(tipo === 'venta');
+  // En una venta nueva se entra directo al buscador, con la grilla de más
+  // vendidos; al retomar una en espera se ve primero lo que ya lleva.
+  const [buscadorVisible, setBuscadorVisible] = useState(
+    tipo === 'venta' && !params.espera
+  );
+
+  // --- Venta en espera: la venta en curso se guarda sola en cada cambio. ---
+  const [ventaId] = useState(() => params.espera ?? newId());
+  // Unidades retenidas por OTRAS ventas en espera.
+  const [retenido, setRetenido] = useState<Retenido>({});
+  // Hasta que no carga lo guardado no se muestra el buscador ni se guarda: el
+  // estado inicial vacío borraría la venta que se está retomando.
+  const [lista, setLista] = useState(tipo !== 'venta');
+  // Guardados en orden, para que finalizar espere al último.
+  const guardados = useRef<Promise<void>>(Promise.resolve());
+  const cerrada = useRef(false);
+  const hayProductos = useRef(false);
+
+  useEffect(() => {
+    if (tipo !== 'venta') return;
+    let vigente = true;
+    (async () => {
+      const [otras, previa] = await Promise.all([
+        unidadesEnEspera(db, ventaId),
+        params.espera ? retomarVentaEnEspera(db, params.espera) : null,
+      ]);
+      if (!vigente) return;
+      setRetenido(otras);
+      if (previa) {
+        setLineas(previa.lineas);
+        setContraparte(previa.cliente);
+        if (previa.avisos.length > 0) {
+          Alert.alert(
+            'Cambios desde que quedó en espera',
+            previa.avisos.join('\n')
+          );
+        }
+      }
+      setLista(true);
+    })().catch((e) => {
+      if (vigente) Alert.alert('No se pudo abrir la venta', String(e));
+    });
+    return () => {
+      vigente = false;
+    };
+  }, [db, tipo, ventaId, params.espera]);
+
+  useEffect(() => {
+    if (tipo !== 'venta' || !lista) return;
+    const habia = hayProductos.current;
+    hayProductos.current = lineas.some((l) => l.cantidad > 0);
+    // Nada guardado y nada que guardar: se evita una escritura inútil.
+    if (!habia && !hayProductos.current && !params.espera) return;
+    guardados.current = guardados.current
+      .then(() => {
+        if (cerrada.current) return;
+        return guardarVentaEnEspera(db, {
+          id: ventaId,
+          cliente: contraparte,
+          lineas,
+        });
+      })
+      .catch((e) => console.warn('[en espera] no se pudo guardar', e));
+  }, [db, tipo, lista, ventaId, params.espera, lineas, contraparte]);
+
+  // Al salir sin finalizar, la venta queda en espera.
+  useEffect(
+    () => () => {
+      if (hayProductos.current && !cerrada.current) toast('Venta en espera');
+    },
+    []
+  );
   // Oculto por defecto: la cámara solo se monta al activarla.
   const [escanerActivo, setEscanerActivo] = useState(false);
   const [margenGeneral, setMargenGeneral] = useState<number | null>(null);
@@ -115,6 +195,7 @@ export default function TransaccionScreen() {
   );
 
   // Agrega/incrementa la línea de un producto (compartido por escaneo y buscador).
+  // El `stock_actual` que recibe ya viene descontado de lo que está en espera.
   const agregarProducto = useCallback(
     (prod: Producto) => {
       // En compra se precarga el costo guardado; si el producto aún no tiene
@@ -138,10 +219,12 @@ export default function TransaccionScreen() {
         const enLinea =
           lineas.find((l) => l.barcode === prod.barcode)?.cantidad ?? 0;
         if (enLinea + 1 > prod.stock_actual) {
+          const enEspera = retenido[prod.barcode] ?? 0;
           toast(
-            prod.stock_actual <= 0
+            (prod.stock_actual <= 0
               ? 'Sin stock disponible'
-              : `Stock máximo: ${prod.stock_actual}`
+              : `Stock máximo: ${prod.stock_actual}`) +
+              (enEspera > 0 ? ` (${enEspera} en espera)` : '')
           );
           return;
         }
@@ -187,12 +270,13 @@ export default function TransaccionScreen() {
         ];
       });
     },
-    [tipo, lineas, resaltar, margenGeneral]
+    [tipo, lineas, resaltar, margenGeneral, retenido]
   );
 
   const agregarPorCodigo = useCallback(
     async (code: string) => {
-      const prod = await getProducto(db, code);
+      const encontrado = await getProducto(db, code);
+      const prod = encontrado && conDisponible(encontrado, retenido);
       if (!prod) {
         Alert.alert(
           'Producto no encontrado',
@@ -226,7 +310,7 @@ export default function TransaccionScreen() {
       }
       agregarProducto(prod);
     },
-    [db, router, agregarProducto]
+    [db, router, agregarProducto, retenido]
   );
 
   const cambiarCantidad = (barcode: string, delta: number) => {
@@ -348,18 +432,28 @@ export default function TransaccionScreen() {
   // confirmar el aviso de costo).
   const guardar = async (lineasValidas: LineaBorrador[]) => {
     setGuardando(true);
+    // Desde acá no se guarda más en espera, y se espera al guardado en curso:
+    // uno tardío volvería a dejar en espera una venta ya cobrada.
+    cerrada.current = true;
+    await guardados.current;
     try {
       await finalizarTransaccion(db, {
         tipo,
         cliente_proveedor: contraparte.trim() || null,
         motivo: tipo === 'ajuste' ? contraparte.trim() || null : null,
         lineas: lineasValidas,
+        enEsperaId: tipo === 'venta' ? ventaId : null,
       });
       toast(TITULOS[tipo] + ' guardada');
       router.back();
     } catch (e) {
+      cerrada.current = false;
       setGuardando(false);
-      Alert.alert('Error', String(e));
+      if (e instanceof StockInsuficienteError) {
+        Alert.alert('Stock insuficiente', e.message);
+      } else {
+        Alert.alert('Error', String(e));
+      }
     }
   };
 
@@ -415,7 +509,7 @@ export default function TransaccionScreen() {
         altura={220}
         hint="Apunta al código de barras"
         onScan={agregarPorCodigo}
-        paused={guardando || buscadorVisible}
+        paused={guardando || buscadorVisible || !lista}
       />
 
       <BarraAgregar
@@ -425,11 +519,12 @@ export default function TransaccionScreen() {
       />
 
       <BuscadorProducto
-        visible={buscadorVisible}
+        visible={buscadorVisible && lista}
         onClose={() => setBuscadorVisible(false)}
         onSelect={agregarProducto}
         modoVenta={tipo === 'venta'}
         cantidades={cantidades}
+        retenido={retenido}
       />
 
       <FlatList

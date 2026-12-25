@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import VentasEnEspera from '../../components/VentasEnEspera';
 import { Screen } from '../../components/ui';
 import { colors, font, radius, shadow, spacing } from '../../theme/tokens';
 
@@ -63,6 +64,8 @@ export default function OperarScreen() {
   return (
     <Screen padded scroll style={styles.contenido}>
       {/* <Text style={styles.title}>¿Qué quieres registrar?</Text> */}
+
+      <VentasEnEspera />
 
       <AccionHero
         onPress={() => router.push('/transaccion/venta')}

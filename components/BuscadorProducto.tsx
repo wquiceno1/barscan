@@ -12,6 +12,7 @@ import {
 import { useSQLiteContext } from 'expo-sqlite';
 import { Button, EmptyState, Input } from './ui';
 import { productosDestacados } from '../db/destacados';
+import { conDisponible, type Retenido } from '../db/enEspera';
 import { listarProductos } from '../db/productos';
 import type { Producto } from '../db/types';
 import { formatCOP } from '../db/util';
@@ -28,7 +29,14 @@ type Props = {
   modoVenta?: boolean;
   /** Unidades que ya están en la venta, por código (solo en modo venta). */
   cantidades?: Record<string, number>;
+  /**
+   * Unidades que retienen otras ventas en espera: se restan del stock que se
+   * muestra y del que recibe `onSelect`. Debe ser una referencia estable.
+   */
+  retenido?: Retenido;
 };
+
+const SIN_RETENIDO: Retenido = {};
 
 /** Modal de búsqueda por nombre/código para agregar productos sin escanear (granel). */
 export default function BuscadorProducto({
@@ -37,6 +45,7 @@ export default function BuscadorProducto({
   onSelect,
   modoVenta = false,
   cantidades = {},
+  retenido = SIN_RETENIDO,
 }: Props) {
   const db = useSQLiteContext();
   const [busqueda, setBusqueda] = useState('');
@@ -51,14 +60,18 @@ export default function BuscadorProducto({
   const cargar = useCallback(
     async (q: string) => {
       const id = ++consulta.current;
-      const lista = await listarProductos(db, q, { soloConStock: modoVenta });
+      const lista = (
+        await listarProductos(db, q, { soloConStock: modoVenta })
+      )
+        .map((p) => conDisponible(p, retenido))
+        .filter((p) => !modoVenta || p.stock_actual > 0);
       const sinStock =
         modoVenta && lista.length === 0 ? await listarProductos(db, q) : [];
       if (id !== consulta.current) return;
       setProductos(lista);
       setAgotados(sinStock);
     },
-    [db, modoVenta]
+    [db, modoVenta, retenido]
   );
 
   const cambiarBusqueda = (texto: string) => {
@@ -82,7 +95,7 @@ export default function BuscadorProducto({
     }
     consulta.current++;
     let vigente = true;
-    productosDestacados(db)
+    productosDestacados(db, retenido)
       .then((lista) => vigente && setDestacados(lista))
       .catch((e) => {
         console.warn('[destacados] no se pudo cargar la grilla', e);
@@ -91,7 +104,7 @@ export default function BuscadorProducto({
     return () => {
       vigente = false;
     };
-  }, [visible, modoVenta, db, cargar]);
+  }, [visible, modoVenta, db, cargar, retenido]);
 
   const elegir = (item: Producto) => {
     onSelect(item);
@@ -212,7 +225,7 @@ export default function BuscadorProducto({
                 <EmptyState
                   icon="cube-outline"
                   title="Sin stock"
-                  subtitle={resumenAgotados(agotados)}
+                  subtitle={resumenAgotados(agotados, retenido)}
                 />
               ) : (
                 <EmptyState
@@ -254,9 +267,15 @@ export default function BuscadorProducto({
   );
 }
 
-/** "Arepa X, Arepa Y y 3 más". */
-function resumenAgotados(productos: Producto[]): string {
-  const nombres = productos.slice(0, 3).map((p) => p.nombre).join(', ');
+/** "Arepa X, Arepa Y (2 en espera) y 3 más". */
+function resumenAgotados(productos: Producto[], retenido: Retenido): string {
+  const nombres = productos
+    .slice(0, 3)
+    .map((p) => {
+      const n = retenido[p.barcode] ?? 0;
+      return n > 0 ? `${p.nombre} (${n} en espera)` : p.nombre;
+    })
+    .join(', ');
   const resto = productos.length - 3;
   return resto > 0 ? `${nombres} y ${resto} más` : nombres;
 }

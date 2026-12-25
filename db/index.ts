@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 export const DB_NAME = 'inventario.db';
-const TARGET_VERSION = 7;
+const TARGET_VERSION = 8;
 
 /**
  * Migraciones con el patrón PRAGMA user_version. Se ejecuta desde el `onInit`
@@ -179,6 +179,22 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase): Promise<void> {
     );
     await db.execAsync(`PRAGMA user_version = 7`);
     userVersion = 7;
+  }
+
+  if (userVersion < 8) {
+    // Ventas en espera (a medio armar). Tabla local: no lleva `synced` porque
+    // no se respalda. Ver db/enEspera.ts.
+    await db.execAsync(
+      `CREATE TABLE IF NOT EXISTS ventas_en_espera (
+         id         TEXT PRIMARY KEY,
+         cliente    TEXT,
+         lineas     TEXT NOT NULL,
+         created_at TEXT NOT NULL,
+         updated_at TEXT NOT NULL
+       );`
+    );
+    await db.execAsync(`PRAGMA user_version = 8`);
+    userVersion = 8;
   }
 
   if (userVersion !== TARGET_VERSION) {

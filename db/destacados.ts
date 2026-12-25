@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { hoySemanaStr, hoyStr, sumarDias } from '../lib/fecha';
 import { getConfig, setConfig } from './configuracion';
+import { conDisponible, type Retenido } from './enEspera';
 import type { Producto } from './types';
 
 const CLAVE = 'destacados_semana';
@@ -58,10 +59,12 @@ async function rankingSemanal(db: SQLiteDatabase): Promise<string[]> {
 
 /**
  * Productos más vendidos que hoy se pueden vender (activos y con stock). Solo
- * el orden queda fijo por semana: nombre, precio y stock se leen al momento.
+ * el orden queda fijo por semana: nombre, precio y stock se leen al momento, y
+ * al stock se le resta lo `retenido` por otras ventas en espera.
  */
 export async function productosDestacados(
   db: SQLiteDatabase,
+  retenido: Retenido = {},
   limite = 10
 ): Promise<Producto[]> {
   const barcodes = await rankingSemanal(db);
@@ -73,7 +76,12 @@ export async function productosDestacados(
         AND barcode IN (${barcodes.map(() => '?').join(', ')})`,
     barcodes
   );
-  const porCodigo = new Map(productos.map((p) => [p.barcode, p]));
+  const porCodigo = new Map(
+    productos
+      .map((p) => conDisponible(p, retenido))
+      .filter((p) => p.stock_actual > 0)
+      .map((p) => [p.barcode, p])
+  );
   return barcodes
     .map((b) => porCodigo.get(b))
     .filter((p): p is Producto => p != null)
