@@ -16,7 +16,7 @@ sí, y recién ahí se implementan.
 | 6 | Quitar el ingreso con huella | Ajustes, Recuperar respaldo | `lib/auth.ts`, `app/(tabs)/ajustes.tsx`, `components/RecuperarGate.tsx`, `app.json`, `package.json` | ✔️ |
 | 7 | Mover "Reconstruir respaldo completo" a "Avanzado" | Ajustes | `app/(tabs)/ajustes.tsx`, `lib/backup.ts` | ✔️ |
 | 8 | Transportes agrupados y navegables por mes | Transporte | `app/transporte.tsx` | ✔️ |
-| 9 | Atender a otro cliente sin cerrar la venta en curso | Venta, Inicio | `app/transaccion/[tipo].tsx`, `components/BuscadorProducto.tsx`, `db/` (tabla nueva), `app/(tabs)/index.tsx` | 🔧 paso 1 de 2 |
+| 9 | Atender a otro cliente sin cerrar la venta en curso | Venta, Inicio | `app/transaccion/[tipo].tsx`, `components/BuscadorProducto.tsx`, `db/` (tabla nueva), `app/(tabs)/index.tsx` | ✔️ |
 
 ---
 
@@ -260,8 +260,9 @@ venta de Y se vuelve automáticamente a la de X.
 Inicio para retomar o descartar, resta del stock y control de stock al finalizar.
 Tabla local `ventas_en_espera` (esquema v8), sin respaldo.
 
-**Paso 2, pendiente:** botón "Atender a otro", vuelta automática y aviso "1 en
-espera" dentro de la venta.
+**Paso 2, validado por el usuario (2026-12-25):** "Atender a otro", "N en espera"
+y descartar, en una fila bajo el buscador de la venta. Una sola pantalla cambia
+de venta por dentro, para que nunca haya dos guardando a la vez.
 
 **Límite conocido:** Salida y Cambio no descuentan lo que está en espera. Si se
 llevan ese stock, la venta en espera avisa al retomarla o al finalizar.

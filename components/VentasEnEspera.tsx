@@ -29,6 +29,53 @@ function avisoVieja(v: VentaEnEspera): string | null {
     : `Del ${fechaLarga(dia)}, ¿la cerrás?`;
 }
 
+/** Resumen de una venta en espera. Sin `onDescartar` no muestra el tacho. */
+export function TarjetaEnEspera({
+  venta: v,
+  onPress,
+  onDescartar,
+}: {
+  venta: VentaEnEspera;
+  onPress: () => void;
+  onDescartar?: () => void;
+}) {
+  const vieja = avisoVieja(v);
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`Retomar venta: ${titulo(v)}`}
+      style={({ pressed }) => [
+        styles.tarjeta,
+        vieja != null && styles.tarjetaVieja,
+        pressed && styles.pressed,
+      ]}
+    >
+      <Ionicons name="time-outline" size={24} color={colors.venta} />
+      <View style={styles.info}>
+        <Text style={styles.titulo} numberOfLines={1}>
+          {titulo(v)}
+        </Text>
+        <Text style={styles.meta}>
+          {v.updated_at.slice(11, 16)} · {v.unidades}{' '}
+          {v.unidades === 1 ? 'unidad' : 'unidades'} · {formatCOP(v.total)}
+        </Text>
+        {vieja != null && <Text style={styles.vieja}>{vieja}</Text>}
+      </View>
+      {onDescartar && (
+        <Pressable
+          onPress={onDescartar}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel={`Descartar venta: ${titulo(v)}`}
+        >
+          <Ionicons name="trash-outline" size={20} color={colors.textMuted} />
+        </Pressable>
+      )}
+    </Pressable>
+  );
+}
+
 /** Ventas en espera para retomar o descartar. No muestra nada si no hay. */
 export default function VentasEnEspera() {
   const db = useSQLiteContext();
@@ -64,47 +111,19 @@ export default function VentasEnEspera() {
   return (
     <View style={styles.wrap}>
       <Text style={styles.seccion}>En espera ({ventas.length})</Text>
-      {ventas.map((v) => {
-        const vieja = avisoVieja(v);
-        return (
-          <Pressable
-            key={v.id}
-            onPress={() =>
-              router.push({
-                pathname: '/transaccion/[tipo]',
-                params: { tipo: 'venta', espera: v.id },
-              })
-            }
-            accessibilityRole="button"
-            accessibilityLabel={`Retomar venta: ${titulo(v)}`}
-            style={({ pressed }) => [
-              styles.tarjeta,
-              vieja != null && styles.tarjetaVieja,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Ionicons name="time-outline" size={24} color={colors.venta} />
-            <View style={styles.info}>
-              <Text style={styles.titulo} numberOfLines={1}>
-                {titulo(v)}
-              </Text>
-              <Text style={styles.meta}>
-                {v.updated_at.slice(11, 16)} · {v.unidades}{' '}
-                {v.unidades === 1 ? 'unidad' : 'unidades'} · {formatCOP(v.total)}
-              </Text>
-              {vieja != null && <Text style={styles.vieja}>{vieja}</Text>}
-            </View>
-            <Pressable
-              onPress={() => descartar(v)}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel={`Descartar venta: ${titulo(v)}`}
-            >
-              <Ionicons name="trash-outline" size={20} color={colors.textMuted} />
-            </Pressable>
-          </Pressable>
-        );
-      })}
+      {ventas.map((v) => (
+        <TarjetaEnEspera
+          key={v.id}
+          venta={v}
+          onPress={() =>
+            router.push({
+              pathname: '/transaccion/[tipo]',
+              params: { tipo: 'venta', espera: v.id },
+            })
+          }
+          onDescartar={() => descartar(v)}
+        />
+      ))}
     </View>
   );
 }

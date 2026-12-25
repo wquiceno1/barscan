@@ -14,15 +14,19 @@ import {
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import BuscadorProducto from '../../components/BuscadorProducto';
+import ElegirEnEspera from '../../components/ElegirEnEspera';
 import { BarraAgregar, RecuadroEscaner } from '../../components/EscanerActivable';
 import { Button, Input } from '../../components/ui';
 import { getMargenGeneral } from '../../db/configuracion';
 import {
   conDisponible,
+  descartarVentaEnEspera,
   guardarVentaEnEspera,
+  listarVentasEnEspera,
   retomarVentaEnEspera,
   unidadesEnEspera,
   type Retenido,
+  type VentaEnEspera,
 } from '../../db/enEspera';
 import { getProducto, reactivarProducto } from '../../db/productos';
 import {
@@ -49,11 +53,85 @@ function esTipo(v: string): v is TipoTransaccion {
   return v === 'venta' || v === 'compra' || v === 'ajuste';
 }
 
+/** Venta que se está viendo: nueva, o retomada de las que están en espera. */
+type VentaActiva = { id: string; retomada: boolean };
+
+/**
+ * Pantalla de operación. En venta puede pasar de una a otra ("Atender a otro")
+ * sin navegar: se cambia la venta activa y `key` monta la operación de cero.
+ * Así nunca hay dos montadas guardando la misma venta en espera.
+ */
 export default function TransaccionScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
   const params = useLocalSearchParams<{ tipo: string; espera?: string }>();
   const tipo: TipoTransaccion = esTipo(params.tipo) ? params.tipo : 'venta';
+
+  const [activa, setActiva] = useState<VentaActiva>(() => ({
+    id: params.espera ?? newId(),
+    retomada: params.espera != null,
+  }));
+  // Ventas que se dejaron desde acá, de la más vieja a la más reciente: al
+  // terminar la activa se vuelve a la última que siga en espera.
+  const [dejadas, setDejadas] = useState<string[]>([]);
+
+  const irA = (siguiente: VentaActiva) => {
+    setDejadas((prev) => [
+      ...prev.filter((id) => id !== activa.id && id !== siguiente.id),
+      activa.id,
+    ]);
+    setActiva(siguiente);
+  };
+
+  // Nunca lanza: corre con la venta ya registrada, y un error acá se leería como
+  // que no se guardó. Si no se puede saber qué quedó en espera, se sale a Inicio.
+  const terminar = async () => {
+    const ventas =
+      dejadas.length > 0 ? await listarVentasEnEspera(db).catch(() => []) : [];
+    const enEspera = new Set(ventas.map((v) => v.id));
+    const pendientes = dejadas.filter((id) => enEspera.has(id));
+    const anterior = pendientes.pop();
+    if (!anterior) {
+      router.back();
+      return;
+    }
+    setDejadas(pendientes);
+    setActiva({ id: anterior, retomada: true });
+  };
+
+  return (
+    <Operacion
+      key={activa.id}
+      tipo={tipo}
+      ventaId={activa.id}
+      retomada={activa.retomada}
+      onTerminar={terminar}
+      onAtenderOtro={() => irA({ id: newId(), retomada: false })}
+      onCambiarVenta={(id) => irA({ id, retomada: true })}
+    />
+  );
+}
+
+type OperacionProps = {
+  tipo: TipoTransaccion;
+  ventaId: string;
+  retomada: boolean;
+  /** Se guardó o se descartó: volver a la venta anterior o salir. */
+  onTerminar: () => Promise<void>;
+  onAtenderOtro: () => void;
+  onCambiarVenta: (id: string) => void;
+};
+
+function Operacion({
+  tipo,
+  ventaId,
+  retomada,
+  onTerminar,
+  onAtenderOtro,
+  onCambiarVenta,
+}: OperacionProps) {
+  const db = useSQLiteContext();
+  const router = useRouter();
 
   const [lineas, setLineas] = useState<LineaBorrador[]>([]);
   const [contraparte, setContraparte] = useState('');
@@ -61,13 +139,14 @@ export default function TransaccionScreen() {
   // En una venta nueva se entra directo al buscador, con la grilla de más
   // vendidos; al retomar una en espera se ve primero lo que ya lleva.
   const [buscadorVisible, setBuscadorVisible] = useState(
-    tipo === 'venta' && !params.espera
+    tipo === 'venta' && !retomada
   );
 
   // --- Venta en espera: la venta en curso se guarda sola en cada cambio. ---
-  const [ventaId] = useState(() => params.espera ?? newId());
   // Unidades retenidas por OTRAS ventas en espera.
   const [retenido, setRetenido] = useState<Retenido>({});
+  const [otras, setOtras] = useState<VentaEnEspera[]>([]);
+  const [eligiendo, setEligiendo] = useState(false);
   // Hasta que no carga lo guardado no se muestra el buscador ni se guarda: el
   // estado inicial vacío borraría la venta que se está retomando.
   const [lista, setLista] = useState(tipo !== 'venta');
@@ -80,12 +159,14 @@ export default function TransaccionScreen() {
     if (tipo !== 'venta') return;
     let vigente = true;
     (async () => {
-      const [otras, previa] = await Promise.all([
+      const [unidades, todas, previa] = await Promise.all([
         unidadesEnEspera(db, ventaId),
-        params.espera ? retomarVentaEnEspera(db, params.espera) : null,
+        listarVentasEnEspera(db),
+        retomada ? retomarVentaEnEspera(db, ventaId) : null,
       ]);
       if (!vigente) return;
-      setRetenido(otras);
+      setRetenido(unidades);
+      setOtras(todas.filter((v) => v.id !== ventaId));
       if (previa) {
         setLineas(previa.lineas);
         setContraparte(previa.cliente);
@@ -103,14 +184,14 @@ export default function TransaccionScreen() {
     return () => {
       vigente = false;
     };
-  }, [db, tipo, ventaId, params.espera]);
+  }, [db, tipo, ventaId, retomada]);
 
   useEffect(() => {
     if (tipo !== 'venta' || !lista) return;
     const habia = hayProductos.current;
     hayProductos.current = lineas.some((l) => l.cantidad > 0);
     // Nada guardado y nada que guardar: se evita una escritura inútil.
-    if (!habia && !hayProductos.current && !params.espera) return;
+    if (!habia && !hayProductos.current && !retomada) return;
     guardados.current = guardados.current
       .then(() => {
         if (cerrada.current) return;
@@ -121,7 +202,7 @@ export default function TransaccionScreen() {
         });
       })
       .catch((e) => console.warn('[en espera] no se pudo guardar', e));
-  }, [db, tipo, lista, ventaId, params.espera, lineas, contraparte]);
+  }, [db, tipo, lista, ventaId, retomada, lineas, contraparte]);
 
   // Al salir sin finalizar, la venta queda en espera.
   useEffect(
@@ -445,7 +526,7 @@ export default function TransaccionScreen() {
         enEsperaId: tipo === 'venta' ? ventaId : null,
       });
       toast(TITULOS[tipo] + ' guardada');
-      router.back();
+      await onTerminar();
     } catch (e) {
       cerrada.current = false;
       setGuardando(false);
@@ -456,6 +537,41 @@ export default function TransaccionScreen() {
       }
     }
   };
+
+  // Deja esta venta en espera y pasa a otra. Se espera al último guardado para
+  // que la siguiente ya vea estas unidades como retenidas.
+  const dejarEnEspera = async (seguir: () => void) => {
+    setEligiendo(false);
+    await guardados.current;
+    seguir();
+  };
+
+  const descartar = () => {
+    Alert.alert(
+      'Descartar venta',
+      'No se registra ninguna venta y los productos quedan disponibles.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Descartar',
+          style: 'destructive',
+          onPress: async () => {
+            cerrada.current = true;
+            await guardados.current;
+            try {
+              await descartarVentaEnEspera(db, ventaId);
+              await onTerminar();
+            } catch (e) {
+              cerrada.current = false;
+              Alert.alert('Error', String(e));
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const conProductos = lineas.some((l) => l.cantidad > 0);
 
   const finalizar = () => {
     // En ajuste se ignoran las líneas con delta 0; en venta/compra se descartan
@@ -516,6 +632,70 @@ export default function TransaccionScreen() {
         onBuscar={() => setBuscadorVisible(true)}
         escanerActivo={escanerActivo}
         onToggleEscaner={() => setEscanerActivo((v) => !v)}
+      />
+
+      {tipo === 'venta' && (conProductos || otras.length > 0) && (
+        <View style={styles.barraEspera}>
+          {conProductos && (
+            <Pressable
+              onPress={() => dejarEnEspera(onAtenderOtro)}
+              disabled={guardando}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                styles.esperaBtn,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons name="person-add" size={16} color={colors.primary} />
+              <Text style={styles.esperaBtnText}>Atender a otro</Text>
+            </Pressable>
+          )}
+          {otras.length > 0 && (
+            <Pressable
+              // Con una sola en espera no hay nada que elegir: se pasa directo.
+              onPress={() =>
+                otras.length === 1
+                  ? dejarEnEspera(() => onCambiarVenta(otras[0].id))
+                  : setEligiendo(true)
+              }
+              disabled={guardando}
+              accessibilityRole="button"
+              accessibilityLabel={`${otras.length} en espera, cambiar de venta`}
+              style={({ pressed }) => [
+                styles.esperaBtn,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons name="time-outline" size={16} color={colors.primary} />
+              <Text style={styles.esperaBtnText}>
+                {otras.length} en espera
+              </Text>
+            </Pressable>
+          )}
+          {conProductos && (
+            <Pressable
+              onPress={descartar}
+              disabled={guardando}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Descartar esta venta"
+              style={styles.descartarBtn}
+            >
+              <Ionicons
+                name="trash-outline"
+                size={20}
+                color={colors.textMuted}
+              />
+            </Pressable>
+          )}
+        </View>
+      )}
+
+      <ElegirEnEspera
+        visible={eligiendo}
+        ventas={otras}
+        onClose={() => setEligiendo(false)}
+        onElegir={(id) => dejarEnEspera(() => onCambiarVenta(id))}
       />
 
       <BuscadorProducto
@@ -821,6 +1001,26 @@ export default function TransaccionScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   pressed: { opacity: 0.85 },
+  barraEspera: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+  },
+  esperaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  esperaBtnText: { fontSize: font.sm, fontWeight: '700', color: colors.primary },
+  descartarBtn: { marginLeft: 'auto', padding: spacing.xs },
   lista: { flex: 1 },
   empty: { alignItems: 'center', paddingVertical: spacing.xxl, gap: spacing.sm },
   emptyText: { color: colors.textMuted, fontSize: font.md },
