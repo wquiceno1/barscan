@@ -30,11 +30,15 @@ import {
   soloDigitos,
 } from '../../db/util';
 import { toast } from '../../lib/feedback';
+import { entregarProducto } from '../../lib/productoCreado';
 import { colors, font, radius, spacing } from '../../theme/tokens';
 
 /**
  * Alta de producto. Parámetros opcionales:
  * - `barcode`: código ya escaneado.
+ * - `nombre`: nombre ya escrito en el buscador.
+ * - `compra`: id de la compra que la abrió; al guardar, el producto vuelve
+ *   agregado a ella.
  * - `conteo=1`: viene de la carga inicial y pide el conteo. En cualquier otro
  *   caso el producto nace con stock 0 y la mercadería entra por una compra: si
  *   se pidiera en los dos lados, se contaría dos veces.
@@ -46,13 +50,15 @@ export default function NuevoProductoScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{
     barcode?: string;
+    nombre?: string;
+    compra?: string;
     conteo?: string;
   }>();
   const conConteo = params.conteo === '1';
 
   const [codigo, setCodigo] = useState(params.barcode ?? '');
   const [escaneando, setEscaneando] = useState(false);
-  const [nombre, setNombre] = useState('');
+  const [nombre, setNombre] = useState(params.nombre ?? '');
   const [parecidos, setParecidos] = useState<Producto[]>([]);
   const [costo, setCosto] = useState('');
   // null = seguir al sugerido; en cuanto se escribe, manda lo escrito.
@@ -98,6 +104,11 @@ export default function NuevoProductoScreen() {
       : null;
   const precio = precioEscrito ?? (sugerido != null ? String(sugerido) : '');
 
+  const volverALaCompra = (barcode: string, nuevo: boolean) => {
+    if (params.compra) entregarProducto({ para: params.compra, barcode, nuevo });
+    router.back();
+  };
+
   const avisarExistente = (p: Producto) => {
     Alert.alert(
       'Ese código ya existe',
@@ -106,10 +117,15 @@ export default function NuevoProductoScreen() {
         : `Lo tiene "${p.nombre}", que está desactivado. Podés reactivarlo desde su ficha.`,
       [
         { text: 'Cerrar', style: 'cancel' },
-        {
-          text: 'Ver producto',
-          onPress: () => router.replace(`/producto/${p.barcode}`),
-        },
+        params.compra && p.activo === 1
+          ? {
+              text: 'Agregar a la compra',
+              onPress: () => volverALaCompra(p.barcode, false),
+            }
+          : {
+              text: 'Ver producto',
+              onPress: () => router.replace(`/producto/${p.barcode}`),
+            },
       ]
     );
   };
@@ -158,8 +174,9 @@ export default function NuevoProductoScreen() {
 
     const crear = async () => {
       try {
+        const barcode = cod || (await nextCodigoInterno(db));
         await crearProducto(db, {
-          barcode: cod || (await nextCodigoInterno(db)),
+          barcode,
           nombre: nombre.trim(),
           sin_codigo: !cod,
           modo_precio: 'margen',
@@ -169,7 +186,7 @@ export default function NuevoProductoScreen() {
           stock_inicial: conConteo ? Number(stockInicial) || 0 : 0,
         });
         toast(`Producto guardado: ${nombre.trim()}`);
-        router.back();
+        volverALaCompra(barcode, true);
       } catch (e) {
         soltar();
         Alert.alert('No se pudo guardar', String(e));
@@ -303,8 +320,9 @@ export default function NuevoProductoScreen() {
           <View style={styles.nota}>
             <Ionicons name="cube-outline" size={18} color={colors.primary} />
             <Text style={[styles.ayuda, styles.flex1]}>
-              Se crea con stock 0. Las unidades entran al registrar la compra o,
-              si ya estaban en la tienda, con un ajuste.
+              {params.compra
+                ? 'Al guardar vuelve a la compra ya agregado. La cantidad de la factura se pone ahí.'
+                : 'Se crea con stock 0. Las unidades entran al registrar la compra o, si ya estaban en la tienda, con un ajuste.'}
             </Text>
           </View>
         )}
@@ -337,7 +355,9 @@ export default function NuevoProductoScreen() {
         </View>
 
         <Button
-          label="Guardar producto"
+          label={
+            params.compra ? 'Guardar y agregar a la compra' : 'Guardar producto'
+          }
           icon="save"
           variant="venta"
           size="lg"

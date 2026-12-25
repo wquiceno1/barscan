@@ -18,7 +18,7 @@ sí, y recién ahí se implementan.
 | 8 | Transportes agrupados y navegables por mes | Transporte | `app/transporte.tsx` | ✔️ |
 | 9 | Atender a otro cliente sin cerrar la venta en curso | Venta, Inicio | `app/transaccion/[tipo].tsx`, `components/BuscadorProducto.tsx`, `db/` (tabla nueva), `app/(tabs)/index.tsx` | ✔️ |
 | 10 | Compra en espera mientras se atiende a un cliente | Compra, Inicio | `app/transaccion/[tipo].tsx`, `db/enEspera.ts`, `db/index.ts`, `components/EnEspera.tsx` | ✔️ |
-| 11 | Crear un producto sin salir de la compra | Compra, Nuevo producto | `app/transaccion/[tipo].tsx`, `components/BuscadorProducto.tsx`, `app/producto/nuevo.tsx` | 📝 |
+| 11 | Crear un producto sin salir de la compra | Compra, Nuevo producto | `app/transaccion/[tipo].tsx`, `components/BuscadorProducto.tsx`, `app/producto/nuevo.tsx` | ✔️ |
 | 12 | Rediseñar el alta de producto | Nuevo producto, Ficha | `app/producto/nuevo.tsx`, `app/producto/[barcode].tsx`, `db/productos.ts` | ✔️ |
 
 ---
@@ -314,6 +314,10 @@ factura y después se carga en la compra, el stock se suma dos veces.
   nombre ya puesto.
 - Al guardar, volver a la compra con el producto ya agregado y su costo.
 - Viniendo de una compra, ocultar "Stock inicial": la cantidad va en la compra.
+
+**Validado por el usuario (2026-12-25).** "Crear" se ofrece también cuando hay
+resultados, porque el que falta puede parecerse a los que ya están. El precio
+redondeado en el alta se respeta en la compra.
 
 **Relación con otros pendientes:** la #10 se apoya en la #9. La #11 es
 independiente, pero toca la misma pantalla: conviene hacerlas seguidas.

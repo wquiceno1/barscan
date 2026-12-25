@@ -36,6 +36,8 @@ type Props = {
   retenido?: Retenido;
   /** Unidades de compras sin finalizar, para explicar por qué no hay stock. */
   porIngresar?: Retenido;
+  /** Si se pasa, ofrece crear un producto con el texto buscado. */
+  onCrear?: (texto: string) => void;
 };
 
 const SIN_RETENIDO: Retenido = {};
@@ -49,6 +51,7 @@ export default function BuscadorProducto({
   cantidades = {},
   retenido = SIN_RETENIDO,
   porIngresar = SIN_RETENIDO,
+  onCrear,
 }: Props) {
   const db = useSQLiteContext();
   const [busqueda, setBusqueda] = useState('');
@@ -234,9 +237,27 @@ export default function BuscadorProducto({
                 <EmptyState
                   icon="search-outline"
                   title="Sin resultados"
-                  subtitle="Prueba con otro nombre o crea el producto desde el catálogo."
+                  subtitle={
+                    onCrear
+                      ? 'Prueba con otro nombre o créalo acá abajo.'
+                      : 'Prueba con otro nombre o crea el producto desde el catálogo.'
+                  }
                 />
               )
+            }
+            // También con resultados: el que falta puede parecerse a los que hay.
+            ListFooterComponent={
+              onCrear && productos != null && busqueda.trim() !== '' ? (
+                <Button
+                  label={`Crear «${busqueda.trim()}»`}
+                  icon="add-circle-outline"
+                  variant="secondary"
+                  onPress={() => {
+                    onClose();
+                    onCrear(busqueda.trim());
+                  }}
+                />
+              ) : null
             }
             renderItem={({ item }) => (
               <Pressable

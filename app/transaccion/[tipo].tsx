@@ -11,7 +11,12 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import {
+  Stack,
+  useFocusEffect,
+  useLocalSearchParams,
+  useRouter,
+} from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import BuscadorProducto from '../../components/BuscadorProducto';
 import ElegirEnEspera from '../../components/ElegirEnEspera';
@@ -38,6 +43,7 @@ import {
 import type { LineaBorrador, Producto, TipoTransaccion } from '../../db/types';
 import { formatCOP, newId, precioConMargen } from '../../db/util';
 import { toast } from '../../lib/feedback';
+import { tomarProducto } from '../../lib/productoCreado';
 import { colors, font, radius, shadow, spacing } from '../../theme/tokens';
 
 const TITULOS: Record<TipoTransaccion, string> = {
@@ -271,8 +277,9 @@ function Operacion({
 
   // Agrega/incrementa la línea de un producto (compartido por escaneo y buscador).
   // El `stock_actual` que recibe ya viene descontado de lo que está en espera.
+  // `precioVenta` (compra) se usa en lugar del sugerido por margen.
   const agregarProducto = useCallback(
-    (prod: Producto) => {
+    (prod: Producto, precioVenta?: number) => {
       // En compra se precarga el costo guardado; si el producto aún no tiene
       // costo (caso típico en carga inicial con precio fijo), se parte del
       // precio de venta como referencia editable para no dejar el campo vacío.
@@ -286,7 +293,8 @@ function Operacion({
       const costoSnap = tipo === 'compra' ? costoCompra : prod.costo;
       const precioVentaSugerido =
         tipo === 'compra'
-          ? precioConMargen(costoCompra, prod.margen_pct ?? margenGeneral ?? 0)
+          ? (precioVenta ??
+            precioConMargen(costoCompra, prod.margen_pct ?? margenGeneral ?? 0))
           : undefined;
 
       // En venta no se puede agregar más unidades de las que hay en stock.
@@ -350,6 +358,32 @@ function Operacion({
     [tipo, lineas, resaltar, margenGeneral, retenido, porIngresar]
   );
 
+  // Abre el alta. Desde una compra, el producto vuelve ya agregado.
+  const crearProductoNuevo = useCallback(
+    (datos: { nombre?: string; barcode?: string }) =>
+      router.push({
+        pathname: '/producto/nuevo',
+        params: tipo === 'compra' ? { ...datos, compra: operacionId } : datos,
+      }),
+    [router, tipo, operacionId]
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      if (tipo !== 'compra' || !lista) return;
+      const entrega = tomarProducto(operacionId);
+      if (!entrega) return;
+      getProducto(db, entrega.barcode)
+        .then((prod) => {
+          if (!prod) return;
+          // El precio recién decidido en el alta no se recalcula con el margen:
+          // perdería el redondeo.
+          agregarProducto(prod, entrega.nuevo ? prod.precio : undefined);
+        })
+        .catch((e) => Alert.alert('No se pudo agregar', String(e)));
+    }, [db, tipo, lista, operacionId, agregarProducto])
+  );
+
   const agregarPorCodigo = useCallback(
     async (code: string) => {
       const encontrado = await getProducto(db, code);
@@ -362,7 +396,7 @@ function Operacion({
             { text: 'Cancelar', style: 'cancel' },
             {
               text: 'Crear producto',
-              onPress: () => router.push(`/producto/nuevo?barcode=${code}`),
+              onPress: () => crearProductoNuevo({ barcode: code }),
             },
           ]
         );
@@ -387,7 +421,7 @@ function Operacion({
       }
       agregarProducto(prod);
     },
-    [db, router, agregarProducto, retenido]
+    [db, crearProductoNuevo, agregarProducto, retenido]
   );
 
   const cambiarCantidad = (barcode: string, delta: number) => {
@@ -706,6 +740,15 @@ function Operacion({
         cantidades={cantidades}
         retenido={retenido}
         porIngresar={porIngresar}
+        onCrear={
+          tipo === 'compra'
+            ? (texto) =>
+                // Un número largo es un código, no un nombre.
+                crearProductoNuevo(
+                  /^\d{6,}$/.test(texto) ? { barcode: texto } : { nombre: texto }
+                )
+            : undefined
+        }
       />
 
       <FlatList
