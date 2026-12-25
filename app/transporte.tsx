@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Stack, useFocusEffect } from 'expo-router';
@@ -12,7 +12,16 @@ import {
   type Transporte,
 } from '../db/transportes';
 import { formatCOP } from '../db/util';
-import { dateADiaStr, diaADate, fechaLarga, hoyStr } from '../lib/fecha';
+import {
+  dateADiaStr,
+  diaADate,
+  fechaLarga,
+  hoyMesStr,
+  hoyStr,
+  mesLargo,
+  rangoMes,
+  sumarMeses,
+} from '../lib/fecha';
 import { toast } from '../lib/feedback';
 import { colors, font, radius, spacing } from '../theme/tokens';
 
@@ -32,10 +41,20 @@ export default function TransporteScreen() {
   const [mostrarPicker, setMostrarPicker] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [lista, setLista] = useState<Transporte[]>([]);
+  // Mes que se está viendo en la lista ('YYYY-MM').
+  const [mes, setMes] = useState(hoyMesStr());
+  // Descarta respuestas viejas al pasar de mes rápido.
+  const consulta = useRef(0);
+
+  const esMesActual = mes === hoyMesStr();
+  const total = lista.reduce((acc, t) => acc + t.monto, 0);
 
   const recargar = useCallback(() => {
-    listarTransportes(db).then(setLista);
-  }, [db]);
+    const id = ++consulta.current;
+    listarTransportes(db, rangoMes(mes)).then((filas) => {
+      if (id === consulta.current) setLista(filas);
+    });
+  }, [db, mes]);
 
   useFocusEffect(recargar);
 
@@ -58,7 +77,11 @@ export default function TransporteScreen() {
       setTransportador('');
       setDetalle('');
       setFecha(hoyStr());
-      recargar();
+      // Se muestra el mes del registro, para que se vea dónde quedó. Si es otro
+      // mes, el cambio de estado ya dispara la recarga.
+      const mesGuardado = fecha.slice(0, 7);
+      if (mesGuardado === mes) recargar();
+      else setMes(mesGuardado);
     } catch (e) {
       Alert.alert('Error', String(e));
     } finally {
@@ -147,10 +170,41 @@ export default function TransporteScreen() {
       )}
 
       <Text style={styles.section}>Registros</Text>
-      {lista.length === 0 ? (
-        <Text style={styles.vacio}>
-          Aún no hay costos de transporte registrados.
+      <Card flat style={styles.mesCard}>
+        <View style={styles.mesNav}>
+          <Pressable
+            onPress={() => setMes((m) => sumarMeses(m, -1))}
+            hitSlop={8}
+            style={styles.navBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Mes anterior"
+          >
+            <Ionicons name="chevron-back" size={22} color={colors.text} />
+          </Pressable>
+          <Text style={styles.mesTexto}>{mesLargo(mes)}</Text>
+          <Pressable
+            onPress={() => setMes((m) => sumarMeses(m, 1))}
+            disabled={esMesActual}
+            hitSlop={8}
+            style={[styles.navBtn, esMesActual && styles.navBtnOff]}
+            accessibilityRole="button"
+            accessibilityLabel="Mes siguiente"
+          >
+            <Ionicons name="chevron-forward" size={22} color={colors.text} />
+          </Pressable>
+        </View>
+        <Text style={styles.mesTotal}>{formatCOP(total)}</Text>
+        <Text style={styles.mesMeta}>
+          {lista.length === 1 ? '1 transporte' : `${lista.length} transportes`}
         </Text>
+        {!esMesActual && (
+          <Pressable onPress={() => setMes(hoyMesStr())} hitSlop={8}>
+            <Text style={styles.volver}>Volver a este mes</Text>
+          </Pressable>
+        )}
+      </Card>
+      {lista.length === 0 ? (
+        <Text style={styles.vacio}>No hay transportes en este mes.</Text>
       ) : (
         <Card flat style={styles.lista}>
           {lista.map((t, i) => (
@@ -209,6 +263,43 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     marginTop: spacing.xl,
     marginBottom: spacing.sm,
+  },
+  mesCard: {
+    padding: spacing.md,
+    marginBottom: spacing.md,
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  mesNav: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'stretch',
+    justifyContent: 'space-between',
+  },
+  navBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.surfaceAlt,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navBtnOff: { opacity: 0.35 },
+  mesTexto: {
+    fontSize: font.md,
+    fontWeight: '800',
+    color: colors.text,
+    textTransform: 'capitalize',
+  },
+  mesTotal: { fontSize: font.xl, fontWeight: '800', color: colors.transporte },
+  mesMeta: { fontSize: font.sm, color: colors.textMuted },
+  volver: {
+    fontSize: font.sm,
+    fontWeight: '700',
+    color: colors.primary,
+    marginTop: spacing.xs,
   },
   vacio: { fontSize: font.md, color: colors.textMuted },
   lista: { padding: spacing.md },

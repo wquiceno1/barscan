@@ -12,9 +12,10 @@ sí, y recién ahí se implementan.
 | 2 | Agregar varios productos distintos en una sola búsqueda | Venta | `components/BuscadorProducto.tsx`, `app/transaccion/[tipo].tsx` | ✔️ |
 | 3 | Grilla con los 10 más vendidos al abrir el buscador | Venta | `db/destacados.ts` (nuevo), `components/BuscadorProducto.tsx`, `app/transaccion/[tipo].tsx` | ✔️ |
 | 4 | Ocultar la carga inicial del catálogo en un acordeón | Ajustes | `app/(tabs)/ajustes.tsx` | ✔️ |
-| 5 | Quitar los reportes imprimibles (PDF) | Reportes | `app/(tabs)/reportes.tsx`, `lib/reportePdf.ts`, `db/reportes.ts`, `package.json` | ✅ |
+| 5 | Quitar los reportes imprimibles (PDF) | Reportes | `app/(tabs)/reportes.tsx`, `lib/reportePdf.ts`, `db/reportes.ts`, `package.json` | ✔️ |
 | 6 | Quitar el ingreso con huella | Ajustes, Recuperar respaldo | `lib/auth.ts`, `app/(tabs)/ajustes.tsx`, `components/RecuperarGate.tsx`, `app.json`, `package.json` | ✔️ |
 | 7 | Mover "Reconstruir respaldo completo" a "Avanzado" | Ajustes | `app/(tabs)/ajustes.tsx`, `lib/backup.ts` | ✔️ |
+| 8 | Transportes agrupados y navegables por mes | Transporte | `app/transporte.tsx` | ✔️ |
 
 ---
 
@@ -207,6 +208,21 @@ borra el respaldo en la nube. El respaldo normal solo sube cambios nuevos.
 nube.
 
 **Aprobado (2026-12-25):** #4, #6 y #7, con visto bueno del usuario.
+
+---
+
+## 8. Transportes por mes
+
+**Levantado:** 2026-12-25
+
+**Problema:** los transportes salen en una sola lista larga, sin separar por
+fecha.
+
+**Solución:** selector de mes con flechas, como en Historial. Solo se ven los
+registros de ese mes, con el total y la cantidad. Al guardar uno con fecha de
+otro mes, la pantalla salta a ese mes.
+
+**Relación con otros pendientes:** ninguna.
 
 ---
 
