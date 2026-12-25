@@ -46,11 +46,18 @@
 > - **Buscador del historial** con sugerencias en la misma pantalla: productos (también los desactivados, filtrados por código exacto) y clientes y proveedores (solo ventas y compras, porque en los ajustes `cliente_proveedor` guarda el motivo).
 > - **Fix de respaldo**: borrar un transporte ahora deja lápida, así el borrado llega a Firestore y no vuelve al restaurar.
 
+✅ **Mejoras levantadas en campo (v1.0.11)** (2026-12-25), detalle en [PENDIENTES-CAMPO.md](PENDIENTES-CAMPO.md):
+> - **Buscador de venta**: grilla semanal de más vendidos, varios productos por búsqueda y sin agotados.
+> - **Ventas y compras en espera**, con "Atender a otro" y control de stock al finalizar (esquema v8 y v9, tabla local sin respaldo).
+> - **Alta de producto** rediseñada (precio sugerido editable, código opcional, aviso de duplicados) y disponible desde la compra.
+> - **Transportes por mes** y **Ajustes** con lo poco usado en "Avanzado".
+> - **Retirados** por falta de uso: ingreso con huella y reportes en PDF.
+
 🔎 **Hallazgos:**
 > - **Expo Go ≠ APK.** La base local de Expo Go es **distinta** a la del APK instalado; al probar módulos nuevos en Expo Go solo se ve la data que se haya restaurado de Firebase, no la del APK.
 > - **Simbologías de código de barras.** El escáner hoy lee solo **EAN-13/EAN-8/UPC-A/UPC-E** ([components/ScannerView.tsx](components/ScannerView.tsx)). Productos con Code-128/Code-39/ITF o con códigos de **peso/precio variable** no leen de forma fiable → conviene tratarlos como "sin código" (operar por nombre) o, a futuro, ampliar las simbologías soportadas.
 
-🔜 **Pendiente**: mejoras de [PENDIENTES-CAMPO.md](PENDIENTES-CAMPO.md); pruebas de respaldo manual; respaldar cambios de solo configuración (margen, salario); confirmar en dispositivo devoluciones, home y chequeo por rotación; completar el §9 de [CIERRE-PERIODO-1.md](CIERRE-PERIODO-1.md); evaluar ampliar simbologías del escáner; y, a futuro, *development build* si se requiere respaldo en background. Ver [docs/respaldo-pendientes.md](docs/respaldo-pendientes.md).
+🔜 **Pendiente**: liquidar el Período 2 (espera al propietario); pruebas de respaldo manual; respaldar cambios de solo configuración (margen, salario); confirmar en dispositivo devoluciones, home y chequeo por rotación; completar el §9 de [CIERRE-PERIODO-1.md](CIERRE-PERIODO-1.md); evaluar ampliar simbologías del escáner; y, a futuro, *development build* si se requiere respaldo en background. Ver [docs/respaldo-pendientes.md](docs/respaldo-pendientes.md).
 
 > Historial: la demo técnica de escaneo (validación de cámara + latencia API) está en [Demo técnica (completada)](#demo-técnica-completada). El diseño detallado del sistema sigue vigente más abajo.
 
