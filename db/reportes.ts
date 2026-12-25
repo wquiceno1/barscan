@@ -150,67 +150,6 @@ export async function utilidadPeriodo(
   };
 }
 
-export type FilaInventarioInicial = {
-  barcode: string;
-  nombre: string;
-  stock_inicial: number;
-  precio: number;
-  valor_total: number;
-};
-
-/**
- * Inventario con el que arrancó la tienda, valorizado a precio de venta.
- *
- * Solo productos activos con stock inicial > 0. El stock inicial se reconstruye
- * como `stock_actual − compras + ventas` (Opción B): ignora TODOS los ajustes,
- * incluidas las correcciones posteriores, porque `crearProducto` registra el
- * stock de arranque como un `ajuste` ('inventario inicial') y no como columna.
- * El valor por fila y el gran total se calculan en JS (`stock_inicial * precio`).
- */
-export async function inventarioInicial(
-  db: SQLiteDatabase
-): Promise<{ filas: FilaInventarioInicial[]; total: number }> {
-  const rows = await db.getAllAsync<{
-    barcode: string;
-    nombre: string;
-    precio: number;
-    stock_inicial: number;
-  }>(
-    `SELECT
-       p.barcode,
-       p.nombre,
-       p.precio,
-       p.stock_actual - COALESCE(mov.compras, 0) + COALESCE(mov.ventas, 0)
-         AS stock_inicial
-     FROM productos p
-     LEFT JOIN (
-       SELECT i.barcode,
-              SUM(CASE WHEN t.tipo = 'compra' THEN i.cantidad ELSE 0 END) AS compras,
-              SUM(CASE WHEN t.tipo = 'venta'  THEN i.cantidad ELSE 0 END) AS ventas
-       FROM transaccion_items i
-       JOIN transacciones t ON t.id = i.transaccion_id
-       GROUP BY i.barcode
-     ) mov ON mov.barcode = p.barcode
-     WHERE p.activo = 1
-       AND (p.stock_actual - COALESCE(mov.compras, 0) + COALESCE(mov.ventas, 0)) > 0
-     ORDER BY p.nombre COLLATE NOCASE`
-  );
-
-  let total = 0;
-  const filas = rows.map((r) => {
-    const valor_total = r.stock_inicial * r.precio;
-    total += valor_total;
-    return {
-      barcode: r.barcode,
-      nombre: r.nombre,
-      stock_inicial: r.stock_inicial,
-      precio: r.precio,
-      valor_total,
-    };
-  });
-  return { filas, total };
-}
-
 export type FilaVenta = {
   barcode: string;
   nombre: string;

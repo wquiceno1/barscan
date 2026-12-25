@@ -60,7 +60,6 @@ Esto no es un proyecto de tutorial: es software que **se usa a diario en un nego
 - **Salario del encargado**: porcentaje configurable sobre el efectivo del período (estimado como ventas − compras − transporte, ajustable con el conteo real de caja) más lo invertido en compras y transporte.
 - **Chequeo de inventario por rotación**: el sistema pide una muestra de productos (los menos recientemente contados); al descuadrar, **sana el libro** con un ajuste trazable y registra el **faltante** con estado de resolución (quién paga). Detecta merma sin forzar un conteo total de la tienda.
 - **Utilidad honesta**: solo se calcula sobre ventas con costo conocido — nada de números inventados.
-- **Reportes imprimibles en PDF** (inventario inicial, ventas por día/mes) generados con HTML/CSS y compartidos por el diálogo nativo.
 - **Historial filtrable** por fecha, tipo de operación, producto o cliente/proveedor. Mientras escribís, el buscador sugiere los productos (también los desactivados) y los clientes y proveedores que coinciden, para elegir exactamente cuál; también se puede escanear el código. Un producto elegido se busca por código, así aparecen sus operaciones aunque se haya renombrado.
 - **Ventas por producto**, en dos vistas sobre el mismo filtro de semana / mes / histórico:
   - **Más vendidos**: ranking ordenable **por unidades o por plata** — son listas distintas (el confite de $100 lidera en unidades; el cigarrillo, en dinero) y cada una responde a una pregunta distinta: qué reponer vs. qué sostiene el negocio. El orden se invierte para ver la cola de lo que sí rota pero poco. Las devoluciones se netean, así que una unidad devuelta deja de contar como vendida.
@@ -156,7 +155,6 @@ Esquema **aditivo** por migraciones (`PRAGMA user_version`, hoy en **v7**): nunc
 | Escáner | expo-camera (EAN/UPC) |
 | Respaldo | Firebase JS SDK → Firestore |
 | Autenticación | Firebase Auth (email/clave) |
-| PDF | expo-print + expo-sharing |
 | Distribución | EAS Build (APK preview / AAB production) |
 
 Sin librerías de estado global, sin ORM, sin UI kit: **la complejidad está donde aporta valor** (modelo de datos, sincronización), no en dependencias.
@@ -175,7 +173,7 @@ app/                    # Expo Router (file-based)
 └── carga-inicial       # Sesión de escaneo para inventario inicial
 components/             # ScannerView, EscanerActivable, BuscadorProducto, SugerenciasHistorial, SyncManager, ui/
 db/                     # Esquema, migraciones, queries tipadas por dominio
-lib/                    # auth, backup (espejo Firestore), PDF, fechas, red
+lib/                    # auth, backup (espejo Firestore), fechas, red
 theme/                  # Design tokens
 docs/                   # Bitácora de prueba en campo y pendientes
 ```

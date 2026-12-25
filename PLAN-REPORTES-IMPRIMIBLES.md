@@ -1,5 +1,8 @@
 # Plan: Reportes imprimibles (Inventario inicial y Ventas)
 
+> **Retirado el 2026-12-25:** los PDF se quitaron de la app porque no se usaban
+> (ver #5 en [PENDIENTES-CAMPO.md](PENDIENTES-CAMPO.md)). Queda como referencia.
+
 Estado: **implementado** (2026-07-05). Documento de trabajo acordado con el dueño
 (Tienda Comunal de la Vereda Santa Barbara).
 

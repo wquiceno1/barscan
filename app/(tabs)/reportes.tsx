@@ -18,8 +18,6 @@ import {
 import { toast } from '../../lib/feedback';
 import {
   deducciones,
-  inventarioInicial,
-  productosVendidos,
   resumenVentasDia,
   salidasColegio,
   totalPorTipo,
@@ -32,17 +30,10 @@ import { labelSubcat } from '../../db/salidas';
 import { totalTransporte } from '../../db/transportes';
 import { formatCOP } from '../../db/util';
 import {
-  compartirReportePdf,
-  reporteInventarioInicial,
-  reporteVentas,
-  type ReportePdf,
-} from '../../lib/reportePdf';
-import {
   dateADiaStr,
   diaADate,
   fechaLarga,
   hoyStr,
-  rangoDia,
   sumarDias,
 } from '../../lib/fecha';
 import { colors, font, spacing } from '../../theme/tokens';
@@ -110,9 +101,6 @@ export default function ReportesScreen() {
   } | null>(null);
   const [liquidaciones, setLiquidaciones] = useState<Liquidacion[]>([]);
   const [historialAbierto, setHistorialAbierto] = useState(false);
-  const [pdfCargando, setPdfCargando] = useState<
-    null | 'inv' | 'histo' | 'dia' | 'mes'
-  >(null);
 
   const esHoy = dia === hoyStr();
   const esMesActual = mesOffset === 0;
@@ -179,55 +167,6 @@ export default function ReportesScreen() {
       ]
     );
   };
-
-  // Genera un PDF y abre el diálogo nativo de compartir/imprimir. `construir`
-  // devuelve null cuando el reporte no tiene filas.
-  const generarPdf = async (
-    clave: NonNullable<typeof pdfCargando>,
-    construir: () => Promise<ReportePdf | null>
-  ) => {
-    setPdfCargando(clave);
-    try {
-      const reporte = await construir();
-      if (!reporte) {
-        Alert.alert('Sin datos', 'No hay información para este reporte todavía.');
-        return;
-      }
-      await compartirReportePdf(reporte);
-    } catch (e) {
-      Alert.alert(
-        'No se pudo generar el PDF',
-        (e as Error)?.message ?? 'Error desconocido.'
-      );
-    } finally {
-      setPdfCargando(null);
-    }
-  };
-
-  const pdfInventario = () =>
-    generarPdf('inv', async () => {
-      const { filas, total } = await inventarioInicial(db);
-      return filas.length ? reporteInventarioInicial(filas, total) : null;
-    });
-
-  const pdfVentasHistorico = () =>
-    generarPdf('histo', async () => {
-      const { filas, total } = await productosVendidos(db);
-      return filas.length ? reporteVentas(filas, total) : null;
-    });
-
-  const pdfVentasDia = () =>
-    generarPdf('dia', async () => {
-      const { filas, total } = await productosVendidos(db, rangoDia(dia));
-      const etiqueta = esHoy ? 'Hoy' : fechaLarga(dia);
-      return filas.length ? reporteVentas(filas, total, etiqueta) : null;
-    });
-
-  const pdfVentasMes = () =>
-    generarPdf('mes', async () => {
-      const { filas, total } = await productosVendidos(db, rangoMes(mesOffset));
-      return filas.length ? reporteVentas(filas, total, labelMes(mesOffset)) : null;
-    });
 
   // Resumen del día seleccionado: recarga al cambiar la fecha y al volver a la
   // pantalla (p. ej. tras registrar una venta).
@@ -611,7 +550,7 @@ export default function ReportesScreen() {
 
         <Text style={styles.section}>Ventas por producto</Text>
         <Card style={{ gap: spacing.sm }}>
-          <Text style={styles.pdfHelp}>
+          <Text style={styles.ayuda}>
             Ranking de los más vendidos por unidades o por plata, y la lista de
             los que no se vendieron. Con filtro de semana, mes o todo el
             histórico.
@@ -621,41 +560,6 @@ export default function ReportesScreen() {
             icon="podium-outline"
             variant="secondary"
             onPress={() => router.push('/mas-vendidos')}
-          />
-        </Card>
-
-        <Text style={styles.section}>Reportes imprimibles</Text>
-        <Card style={{ gap: spacing.sm }}>
-          <Text style={styles.pdfHelp}>
-            Genera un PDF para imprimir o compartir por WhatsApp, correo o Drive.
-          </Text>
-          <Button
-            label="Inventario inicial (PDF)"
-            icon="cube-outline"
-            variant="secondary"
-            loading={pdfCargando === 'inv'}
-            onPress={pdfInventario}
-          />
-          <Button
-            label="Ventas — histórico completo (PDF)"
-            icon="cart-outline"
-            variant="secondary"
-            loading={pdfCargando === 'histo'}
-            onPress={pdfVentasHistorico}
-          />
-          <Button
-            label={`Ventas del día (${esHoy ? 'Hoy' : fechaLarga(dia)})`}
-            icon="calendar-outline"
-            variant="secondary"
-            loading={pdfCargando === 'dia'}
-            onPress={pdfVentasDia}
-          />
-          <Button
-            label={`Ventas del mes (${labelMes(mesOffset)})`}
-            icon="calendar-number-outline"
-            variant="secondary"
-            loading={pdfCargando === 'mes'}
-            onPress={pdfVentasMes}
           />
         </Card>
       </ScrollView>
@@ -772,7 +676,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pdfHelp: { fontSize: font.sm, color: colors.textMuted },
+  ayuda: { fontSize: font.sm, color: colors.textMuted },
   kpiLabel: { fontSize: font.sm, color: colors.textMuted },
   kpiCaption: { fontSize: font.xs, color: colors.textMuted, marginTop: 2 },
   kpiValue: { fontSize: font.xl, fontWeight: '800', marginTop: 2 },
