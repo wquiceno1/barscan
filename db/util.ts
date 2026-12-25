@@ -41,6 +41,19 @@ export function normalizarBusqueda(s: string): string {
     .toLowerCase();
 }
 
+/**
+ * Deja solo los dígitos de un monto escrito a mano. COP se maneja en enteros, así
+ * que "1.500" es 1500: con Number() a secas el punto se leería como decimal.
+ */
+export function soloDigitos(texto: string): string {
+  return texto.replace(/\D/g, '');
+}
+
+/** Mismo nombre sin importar acentos, mayúsculas ni espacios de más. */
+export function mismoNombre(a: string, b: string): boolean {
+  return palabrasBusqueda(a).join(' ') === palabrasBusqueda(b).join(' ');
+}
+
 /** Palabras de una búsqueda, normalizadas (sin acentos y en minúsculas). */
 export function palabrasBusqueda(termino: string): string[] {
   return normalizarBusqueda(termino.trim()).split(/\s+/).filter(Boolean);

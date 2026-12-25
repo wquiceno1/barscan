@@ -48,7 +48,7 @@ Esto no es un proyecto de tutorial: es software que **se usa a diario en un nego
 
 ### Inventario y catálogo
 - **Carga inicial por sesión de escaneo**: se recorre la tienda escaneando producto por producto; el conteo inicial queda registrado como movimiento trazable.
-- **Precio por margen o precio fijo** por producto, con margen general configurable y override individual.
+- **Precio sugerido por margen**, siempre editable para redondear, con margen general configurable y override individual.
 - **Ajustes de inventario con motivo** (merma, caducidad, conteo físico): afectan stock pero **no contaminan** los reportes de dinero.
 - Catálogo con **orden por stock/precio, filtro de stock bajo, indicador de agotado** y borrado lógico (desactivar/reactivar sin perder historial).
 - Búsqueda **insensible a acentos** y tolerante al orden de las palabras.

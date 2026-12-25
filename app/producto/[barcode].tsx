@@ -23,7 +23,7 @@ import {
   reasignarCodigo,
 } from '../../db/productos';
 import type { Producto } from '../../db/types';
-import { formatCOP } from '../../db/util';
+import { formatCOP, soloDigitos } from '../../db/util';
 import { toast } from '../../lib/feedback';
 import { colors, font, radius, spacing } from '../../theme/tokens';
 
@@ -164,8 +164,7 @@ export default function ProductoScreen() {
 
         <Text style={styles.meta}>
           Código: {prod.barcode} · Costo:{' '}
-          {prod.costo != null ? formatCOP(prod.costo) : '—'} · Modo:{' '}
-          {prod.modo_precio}
+          {prod.costo != null ? formatCOP(prod.costo) : '—'}
         </Text>
 
         <Input label="Nombre" value={nombre} onChangeText={setNombre} />
@@ -173,7 +172,7 @@ export default function ProductoScreen() {
           label="Precio de venta (COP)"
           keyboardType="numeric"
           value={precio}
-          onChangeText={setPrecio}
+          onChangeText={(t) => setPrecio(soloDigitos(t))}
         />
 
         <Button label="Guardar cambios" icon="save" onPress={guardar} />

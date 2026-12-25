@@ -44,6 +44,9 @@ export async function getConteoMuestra(db: SQLiteDatabase): Promise<number> {
   return Number.isFinite(n) && n > 0 ? Math.round(n) : 50;
 }
 
+/** Prefijo de los códigos que genera la app para productos sin código. */
+export const PREFIJO_INTERNO = 'INT-';
+
 /** Devuelve y consume el siguiente correlativo para códigos internos de granel. */
 export async function nextCodigoInterno(db: SQLiteDatabase): Promise<string> {
   let n = 0;
@@ -52,5 +55,5 @@ export async function nextCodigoInterno(db: SQLiteDatabase): Promise<string> {
     n = (actual != null ? Number(actual) : 0) + 1;
     await setConfig(db, 'correlativo_interno', String(n));
   });
-  return 'INT-' + String(n).padStart(6, '0');
+  return PREFIJO_INTERNO + String(n).padStart(6, '0');
 }

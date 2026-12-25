@@ -19,7 +19,7 @@ sí, y recién ahí se implementan.
 | 9 | Atender a otro cliente sin cerrar la venta en curso | Venta, Inicio | `app/transaccion/[tipo].tsx`, `components/BuscadorProducto.tsx`, `db/` (tabla nueva), `app/(tabs)/index.tsx` | ✔️ |
 | 10 | Compra en espera mientras se atiende a un cliente | Compra, Inicio | `app/transaccion/[tipo].tsx`, `db/enEspera.ts`, `db/index.ts`, `components/EnEspera.tsx` | ✔️ |
 | 11 | Crear un producto sin salir de la compra | Compra, Nuevo producto | `app/transaccion/[tipo].tsx`, `components/BuscadorProducto.tsx`, `app/producto/nuevo.tsx` | 📝 |
-| 12 | Rediseñar el alta de producto | Nuevo producto, Ficha | `app/producto/nuevo.tsx`, `app/producto/[barcode].tsx`, `db/productos.ts` | 📝 |
+| 12 | Rediseñar el alta de producto | Nuevo producto, Ficha | `app/producto/nuevo.tsx`, `app/producto/[barcode].tsx`, `db/productos.ts` | ✔️ |
 
 ---
 
@@ -322,7 +322,7 @@ independiente, pero toca la misma pantalla: conviene hacerlas seguidas.
 
 ## 12. Rediseñar el alta de producto
 
-**Levantado:** 2026-12-25 · **Propuesta, sin decidir**
+**Levantado:** 2026-12-25 · **Validado por el usuario**
 
 **Lo que se encontró revisando el código:**
 1. "Precio fijo" no fija nada: el producto se guarda como "margen" y la primera
@@ -340,7 +340,8 @@ independiente, pero toca la misma pantalla: conviene hacerlas seguidas.
 **Propuesta:**
 - Un solo flujo de precio: costo → precio sugerido ya cargado y editable. Se quita
   el selector "margen / fijo"; el margen propio queda en "Más opciones".
-- Código: escanear, escribir o "no tiene código".
+- Código opcional: escanear, escribir o dejar vacío y la app genera uno interno
+  (INT-). El escáner se usa poco, así que no se pide declarar nada.
 - "Stock inicial" solo desde la carga inicial. Desde Catálogo se explica que la
   mercadería entra con una compra.
 - Avisar si el nombre ya existe, limpiar los puntos de los montos y bloquear

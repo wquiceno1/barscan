@@ -2,7 +2,14 @@ import type { SQLiteBindValue, SQLiteDatabase } from 'expo-sqlite';
 import type { ModoPrecio, Producto } from './types';
 import { nextCodigoInterno } from './configuracion';
 import { finalizarTransaccion } from './transacciones';
-import { normalizarBusqueda, nowIso, sqlNormalizar } from './util';
+import {
+  contienePalabras,
+  mismoNombre,
+  normalizarBusqueda,
+  nowIso,
+  palabrasBusqueda,
+  sqlNormalizar,
+} from './util';
 
 export async function getProducto(
   db: SQLiteDatabase,
@@ -78,6 +85,29 @@ export async function listarProductos(
     `SELECT * FROM productos WHERE ${where.join(' AND ')} ORDER BY ${orderBy}`,
     ...params
   );
+}
+
+/**
+ * Productos cuyo nombre contiene todas las palabras dadas, para avisar antes de
+ * crear un duplicado. Incluye los desactivados. Los de nombre idéntico van
+ * primero.
+ */
+export async function productosParecidos(
+  db: SQLiteDatabase,
+  nombre: string
+): Promise<Producto[]> {
+  if (!nombre.trim()) return [];
+  const listas = await Promise.all([
+    listarProductos(db, nombre),
+    listarProductos(db, nombre, { soloInactivos: true }),
+  ]);
+  const palabras = palabrasBusqueda(nombre);
+  // La búsqueda también mira el código; acá solo interesa el nombre.
+  const todos = listas.flat().filter((p) => contienePalabras(p.nombre, palabras));
+  return [
+    ...todos.filter((p) => mismoNombre(p.nombre, nombre)),
+    ...todos.filter((p) => !mismoNombre(p.nombre, nombre)),
+  ];
 }
 
 export type NuevoProducto = {

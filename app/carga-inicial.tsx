@@ -37,7 +37,7 @@ export default function CargaInicialScreen() {
           ]
         );
       } else {
-        router.push(`/producto/nuevo?barcode=${code}`);
+        router.push(`/producto/nuevo?conteo=1&barcode=${code}`);
         setPaused(false);
       }
     },
@@ -49,7 +49,7 @@ export default function CargaInicialScreen() {
       <ScannerView onScan={onScan} paused={paused} />
       <View style={styles.bottomBar}>
         <Pressable
-          onPress={() => router.push('/producto/nuevo?granel=1')}
+          onPress={() => router.push('/producto/nuevo?conteo=1')}
           style={({ pressed }) => [styles.granelBtn, pressed && styles.pressed]}
         >
           <Ionicons name="pricetag-outline" size={18} color={colors.primary} />
